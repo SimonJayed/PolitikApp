@@ -1,4 +1,5 @@
 import ActionButton from '../ActionButton'
+import { CircleCheckIcon } from '../icons/Lucide'
 import { LoadingSkeleton } from "../Skeletons"
 import { useEffect, useRef, useState } from 'react'
 import { API_BASE_URL, readApiResponse } from '../../api/client'
@@ -24,13 +25,18 @@ function Citation({ url }) {
 export function PublicAccomplishments({ records = [], reviews }) {
   const visible = records.filter(entry => entry.visible)
   return visible.length === 0
-    ? <p className="prMuted prEmptyState">No accomplishments are currently available for this politician.</p>
+    ? <p className="prMuted prEmptyState accomplishmentEmpty">
+      <CircleCheckIcon size={18} aria-hidden="true" />
+      <span>No accomplishments are currently available for this politician.</span>
+    </p>
     : <ul className="accomplishmentList">{visible.map(entry => {
       const review = reviews?.get(entry.accomplishmentId)
       return <li key={entry.accomplishmentId}>
       <article>
-        <h3>{entry.title}</h3>
-        <p className="prMuted">{entry.accomplishmentDate ? <time dateTime={entry.accomplishmentDate}>{periodLabel(entry)}</time> : periodLabel(entry)}{entry.category ? ` · ${entry.category}` : ''}</p>
+        <header className="accomplishmentHeading">
+          <h3>{entry.title}</h3>
+          <p className="prMuted">{entry.accomplishmentDate ? <time dateTime={entry.accomplishmentDate}>{periodLabel(entry)}</time> : periodLabel(entry)}{entry.category ? ` · ${entry.category}` : ''}</p>
+        </header>
         <p className="accomplishmentDescription">{entry.description}</p>
         <footer className="prSourceMeta">
           <p className="prMuted">{REVIEW_STATUS_LABELS[review?.status] ?? 'Unverified'}</p>

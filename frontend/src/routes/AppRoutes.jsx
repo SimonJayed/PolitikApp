@@ -201,7 +201,7 @@ export default function AppRoutes({
   }
 
   if (activeView === 'profileMatrix') {
-    return <ProfileMatrix token={token} user={activeUser} />
+    return <ProfileMatrix token={token} user={activeUser} onNavigate={navigateTo} />
   }
 
   if (activeView === 'adminNews') {
@@ -211,7 +211,7 @@ export default function AppRoutes({
   }
 
   if (activeView === 'account') {
-    return <Account token={token} user={activeUser} />
+    return <Account token={token} user={activeUser} onNavigate={navigateTo} />
   }
 
 

@@ -10,6 +10,14 @@
   margin-block: 12px;
 }
 
+.profilePage .legAccountabilityFilters {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+}
+
 .legAccountability label,
 .legAccountabilityForm label {
   display: grid;
@@ -21,11 +29,13 @@
 
 .legAccountability :is(select, input),
 .legAccountabilityForm :is(select, input, textarea) {
+  box-sizing: border-box;
   min-width: 0;
   width: 100%;
+  min-height: 42px;
   padding: 9px 10px;
-  border: 1px solid var(--border-subtle, #cbd5e1);
-  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
   color: inherit;
   background: var(--bg-surface, #fff);
   font: inherit;
@@ -70,3 +80,9 @@
 .legAccountabilityNotes {
   white-space: pre-wrap;
 }
+
+.profilePage .legAccountabilityRecords:empty { display: none; }
+.profilePage .legAccountabilityRecords { gap: 0; margin: 0; }
+.profilePage .legAccountabilityRecords > li { padding: 12px 0; border-color: var(--line-soft); }
+.profilePage .legAccountabilityRecords > li > a { display: inline-flex; align-items: center; min-height: 40px; }
+.profilePage .legAccountabilitySummaries { margin-block: 0; }

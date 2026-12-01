@@ -15,14 +15,19 @@ export function AccountabilityCard({ entry, review }) {
     : publicCitationHref(review?.sourceUrl) || publicCitationHref(entry.primarySourceUrl) || publicCitationHref(entry.sourceUrl)
   const metric = accountabilityMetric(entry)
   return <article className={audit ? "accountabilityCard accountabilityAudit" : "accountabilityCard"}>
-    <div className="accountabilityLabels"><span className="prBadge">{type}</span>{category && <span className="accountabilityCategory">Category: {category}</span>}</div>
-    <h3>{title}</h3>
-    <p className="accountabilityVerification">{REVIEW_STATUS_LABELS[review?.status] ?? 'Unverified'}
-      {review?.sourceOrganization && ` · ${review.sourceOrganization}`}</p>
+    <div className="accountabilityHeading">
+      <h3>{title}</h3>
+      {metric && <p className="accountabilityMetric">{metric}</p>}
+    </div>
+    <div className="accountabilityLabels">
+      {title !== type && <span className="prBadge">{type}</span>}
+      {category && <span className="accountabilityCategory">Category: {category}</span>}
+      <span className="accountabilityVerification">{REVIEW_STATUS_LABELS[review?.status] ?? 'Unverified'}
+        {review?.sourceOrganization && ` · ${review.sourceOrganization}`}</span>
+    </div>
     {accomplishment && <p className="prMuted">{entry.accomplishmentDate ? recordDate(entry.accomplishmentDate) : entry.accomplishmentYear || 'Date not provided'}</p>}
     {legislation && entry.actionDetails?.legislativeStatus && <p className="prMuted">{entry.actionDetails.legislativeStatus}</p>}
     {legislation && entry.actionDetails?.dateFiled && <p className="prMuted">{recordDate(entry.actionDetails.dateFiled)}</p>}
-    {metric && <p className="accountabilityMetric">{metric}</p>}
     {legislation ? <details><summary>Record details</summary><p className="accountabilityDescription">{entry.description || entry.summary || entry.impactSummary || 'Description unavailable'}</p></details>
       : <p className="accountabilityDescription">{entry.description || entry.summary || entry.impactSummary || 'Description unavailable'}</p>}
     {audit && <p className="accountabilityContext">

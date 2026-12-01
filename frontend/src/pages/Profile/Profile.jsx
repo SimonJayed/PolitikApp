@@ -21,6 +21,7 @@ import { chamberForPosition, matchesBranch } from '../../features/congress/polit
 import { useCongressMemberships } from '../../features/congress/useCongressMemberships'
 import BaseModal from '../../components/BaseModal'
 import ActionButton from '../../components/ActionButton'
+import ProfileHeader from '../../components/ProfileHeader'
 import { API_BASE_URL, readApiResponse } from '../../api/client'
 import { congressRequest } from '../../api/congress'
 import './Profile.css'
@@ -63,10 +64,6 @@ function exportLedger(entries, profile, type) {
   URL.revokeObjectURL(url)
 }
 
-function initials(name = '') {
-  return String(name).split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'PH'
-}
-
 function paginate(items, page, size = RECORDS_PER_PAGE) {
   const totalPages = Math.max(1, Math.ceil(items.length / size))
   const safePage = Math.min(Math.max(1, page), totalPages)
@@ -85,7 +82,7 @@ function Pager({ paged, onChange, label }) {
   return (
     <nav className="prPager" aria-label={label}>
       <p>Showing <strong>{paged.from}–{paged.to}</strong> of <strong>{paged.total}</strong> records</p>
-      <PaginationMini page={paged.safePage} totalPages={paged.totalPages} onChange={onChange} />
+      {paged.totalPages > 1 && <PaginationMini page={paged.safePage} totalPages={paged.totalPages} onChange={onChange} />}
     </nav>
   )
 }
@@ -232,14 +229,14 @@ export default function PoliticianProfilePage({
 
   if (archived) {
     return (
-      <section className="workspace profilePage">
+      <section className="profileFrame profilePage">
         <p className="prEmpty">Profile archived. Existing records have been preserved.</p>
       </section>
     )
   }
   if (!politicianId || state.status === 'notFound' || (!profile && state.status === 'error')) {
     return (
-      <section className="workspace profilePage">
+      <section className="profileFrame profilePage">
         <h1>{state.status === 'error' ? 'Profile unavailable' : 'Politician profile not found'}</h1>
         {state.status === 'error' && <p role="alert">{state.message}</p>}
         {state.status === 'error' && <button className="prBtn prBtnOutline" type="button" onClick={() => onReload(politicianId)}>Retry profile</button>}
@@ -265,73 +262,63 @@ export default function PoliticianProfilePage({
   const displayName = formatDisplayName(profile?.fullName || '')
 
   return (
-    <section className="workspace profilePage">
+    <section className="profileFrame profilePage">
       <StatusLine state={state} />
       {state.status === 'error' && <button className="prBtn prBtnOutline" type="button" onClick={() => onReload(politicianId)}>Retry profile</button>}
       {state.status === 'loading' && !profile && <ProfileSkeleton />}
 
       {profile && (
         <>
-          <div className="prMasthead">
-          <header className="prHero">
-            <div className="prHeroMain">
-              <span className="prAvatar">
-                <span aria-hidden="true">{initials(profile.fullName)}</span>
-                {profile.profileImageUrl && (
-                  <img
-                    key={profile.profileImageUrl}
-                    alt={`${profile.fullName} profile`}
-                    onError={(event) => { event.currentTarget.hidden = true }}
-                    src={profile.profileImageUrl}
-                  />
-                )}
-              </span>
-              <div className="prIdentity">
-                <h1>{displayName.name}</h1>
-                <p className="prOffice">{position}</p>
-                {displayName.needsReview && <p className="prNotice">Name formatting requires review</p>}
-                {(profile.jurisdiction || profile.partyAffiliation) && <p className="prIdentityMeta">
-                  {profile.jurisdiction && <span>{jurisdiction}</span>}
-                  {profile.partyAffiliation && <span>{party}</span>}
-                </p>}
-                {termEnded && (
-                  <p className="prNotice">This term has ended; current office information may be outdated.</p>
-                )}
-              </div>
-            </div>
-
-            {isAdmin && (
-              <div className="prHeroActions">
-                <button className="prBtn prBtnPrimaryDark" type="button" onClick={() => onAddContribution(politicianId)}>Add accountability record</button>
-                <button className="prBtn prBtnOutline" type="button" onClick={() => setEditing(true)}>Edit profile</button>
-                <ActionButton className="prBtn prBtnDangerOutline" type="button" disabled={isLoading} busy={isLoading && recordState.action === 'archive'} busyLabel="Archiving…" onClick={archiveProfile}>Archive profile</ActionButton>
-              </div>
-            )}
-          </header>
-
-          <nav className="prTabs" aria-label="Profile sections">
-            {profileSections.map(value => {
-              const { label, Icon } = sectionDetails[value]
-              return <a key={value} href={profileHref(value)}
-                aria-current={section === value ? 'page' : undefined} onClick={event => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                  event.preventDefault()
-                  onSectionChange(value)
-                }}>
-                <Icon size={18} />
-                <span>{label}</span>
-              </a>
-            })}
-          </nav>
+          <div className="profileSurface prMasthead">
+            <ProfileHeader className="prHero" title={displayName.name} name={profile.fullName} imageUrl={profile.profileImageUrl}
+              actions={isAdmin ? <>
+                <button className="profileAction primary" type="button" onClick={() => onAddContribution(politicianId)}>Add accountability record</button>
+                <button className="profileAction" type="button" onClick={() => setEditing(true)}>Edit profile</button>
+                <ActionButton className="prBtn prBtnDangerOutline" type="button" disabled={isLoading}
+                  busy={isLoading && recordState.action === 'archive'} busyLabel="Archiving…" onClick={archiveProfile}>Archive profile</ActionButton>
+              </> : null}>
+              <p className="prOffice">{position}</p>
+              {(profile.jurisdiction || profile.partyAffiliation) && <p className="prIdentityMeta">
+                {profile.jurisdiction && <span>{jurisdiction}</span>}
+                {profile.partyAffiliation && <span>{party}</span>}
+              </p>}
+              {displayName.needsReview && <p className="prNotice">Name formatting requires review</p>}
+              {termEnded && <p className="prNotice">This term has ended. Current office information may be outdated.</p>}
+            </ProfileHeader>
+            <nav className="prTabs" aria-label="Profile sections">
+              {profileSections.map(value => {
+                const { label, Icon } = sectionDetails[value]
+                return <a className="profileAction" key={value} href={profileHref(value)}
+                  aria-current={section === value ? 'page' : undefined} onClick={event => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    event.preventDefault()
+                    onSectionChange(value)
+                  }}>
+                  <Icon size={16} aria-hidden="true" />
+                  <span>{label}</span>
+                </a>
+              })}
+            </nav>
           </div>
           {recordState.message && !record && <div role={recordState.status === 'error' ? 'alert' : 'status'}><StatusLine state={recordState} /></div>}
 
           {section === 'overview' && <div className="prLayout">
-            <div className="prMain">
               <section className="prCard prBio">
                 <h2 className="prCardTitle">Biography</h2>
                 <ProfileBiography biography={profile.biography} review={citationReviews.get(politicianId)} />
               </section>
+              <aside className="prCard prAside" aria-labelledby="politician-office-title">
+                <h2 className="prCardTitle" id="politician-office-title">Office details</h2>
+                <dl className="profileDetailList">
+                  {!profile.jurisdiction && <div><dt>Jurisdiction</dt><dd>{jurisdiction}</dd></div>}
+                  {!profile.partyAffiliation && <div><dt>Party</dt><dd>{party}</dd></div>}
+                  <div><dt>Recorded term</dt><dd>{profile.termStart || profile.termEnd ? term : 'Term dates unavailable'}</dd></div>
+                </dl>
+                {showCongressHistory && <div className="prMembership">
+                  <h3>Congressional service</h3>
+                  <CongressMembershipSummary politicianId={politicianId} detailed />
+                </div>}
+              </aside>
 
               <section className="prCard prNewsCard" aria-label="Related published news">
                 <h2 className="prCardTitle">Related government news</h2>
@@ -350,30 +337,18 @@ export default function PoliticianProfilePage({
                 )}
               </section>
 
-            </div>
-            <aside className="prAside" aria-label="Profile details">
-              <section className="prCard">
-                <h2 className="prCardTitle">Office details</h2>
-                <dl className="prFacts">
-                  {!profile.jurisdiction && <div><dt>Jurisdiction</dt><dd>{jurisdiction}</dd></div>}
-                  {!profile.partyAffiliation && <div><dt>Party</dt><dd>{party}</dd></div>}
-                  <div><dt>Recorded term</dt><dd>{profile.termStart || profile.termEnd ? term : 'Term dates unavailable'}</dd></div>
-                </dl>
-                {showCongressHistory && <CongressMembershipSummary politicianId={politicianId} detailed />}
-              </section>
-
-            </aside>
           </div>}
 
           {section === 'accountability' && <div className="prMain">
             <div className="prCard prIndicators">
               <KpiGrid profile={profile} showExplanations />
             </div>
-              <section className="prCard prTimeline" aria-label="Accountability records">
+              <section className="prCard prTimeline" aria-labelledby="accountability-records-title" aria-busy={recordsLoading}>
                 <div className="prCardHead">
-                  <div>
-                    <h2 className="prCardTitle">Browse accountability records</h2>
-                  </div>
+                  <h2 className="prCardTitle" id="accountability-records-title">Accountability records</h2>
+                  {!recordsLoading && !accomplishments.error && state.status !== 'error' && <span className="prResultCount" aria-live="polite">
+                    {recordsPaged.total} {recordsPaged.total === 1 ? 'record' : 'records'}
+                  </span>}
                 </div>
 
                 <div className="prToolbar" role="search" aria-label="Filter accountability records">

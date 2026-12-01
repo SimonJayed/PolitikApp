@@ -153,7 +153,7 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
     submit: ['Submissions', 'Evidence Submission Console'],
   }[activeView] || ['Dashboard', 'Source-First Profile Aggregator']
 
-  const headerTitleHiddenFor = new Set(['dashboard', 'politicians', 'compare', 'adminNews', 'openCongress', 'submit', 'moderation', 'landing', 'auth', 'profile', 'profileMatrix'])
+  const headerTitleHiddenFor = new Set(['dashboard', 'politicians', 'compare', 'adminNews', 'openCongress', 'submit', 'moderation', 'landing', 'auth', 'profile', 'profileMatrix', 'account'])
   const showHeaderTitles = !headerTitleHiddenFor.has(activeView)
 
   const politicianRequest = useRef(null)

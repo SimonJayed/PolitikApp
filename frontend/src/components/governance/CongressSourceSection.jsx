@@ -145,7 +145,7 @@ export default function CongressSourceSection({ politicianId, isAdmin, token }) 
     <div className="prCardHead"><div>
       <h2 className="prCardTitle" tabIndex={-1} ref={headingRef}>Legislative Records</h2>
       <p className="prCardHint">Authored bills reported by the BetterGovPH Open Congress dataset.</p>
-    </div>{!loading && !error && <span className="prCount">{page.total} {page.total === 1 ? 'authored bill' : 'authored bills'}</span>}</div>
+    </div>{!loading && !error && <span className="prResultCount" aria-live="polite">{page.total.toLocaleString('en-PH')} {page.total === 1 ? 'authored bill' : 'authored bills'}</span>}</div>
     <p className="csDisclaimer">Consult the original source for official status. Dataset dates and statuses may be incomplete.</p>
     {summarizeMemberships(page.memberships).length > 0 && <details className="csMembershipSummary">
       <summary>Congressional memberships</summary>

@@ -1,109 +1,131 @@
+import { useEffect, useRef, useState } from 'react'
 import ActionButton from '../../components/ActionButton'
-import { useEffect, useState } from 'react'
+import ProfileHeader, { ProfileAreaNav, ProfileAccountDetails } from '../../components/ProfileHeader'
+import { LoadingSkeleton } from '../../components/Skeletons'
 import { API_BASE_URL, readApiResponse } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
-import { PageSkeleton } from '../pageHelpers'
 import './Account.css'
 
-function StatusLine({ state }) {
-  if (!state?.message) return null
-  return <p className={`statusLine ${state.status === 'error' ? 'isError' : ''}`}>{state.message}</p>
+function fields(profile) {
+  return { fullName: profile?.fullName || '', username: profile?.username || '' }
 }
 
-function initialsFor(name = '') {
-  return name.split(' ').filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'U'
-}
-
-export default function Account({ token, user }) {
+export default function Account({ token, user, onNavigate }) {
   const { updateSession } = useAuth()
   const [profile, setProfile] = useState(null)
-  const [state, setState] = useState({ status: 'loading', message: '' })
-  const [form, setForm] = useState({ fullName: '', username: '' })
+  const [form, setForm] = useState(() => fields(null))
+  const [read, setRead] = useState({ pending: true, error: '' })
+  const [feedback, setFeedback] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const savedToken = useRef(null)
+  const saveRequest = useRef(null)
+
+  useEffect(() => () => saveRequest.current?.abort(), [token])
 
   useEffect(() => {
-    let cancelled = false
-    setState({ status: 'loading', message: '' })
-    fetch(`${API_BASE_URL}/users/me`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((res) => {
-        if (res.status === 401 || res.status === 403) {
-          updateSession(null)
-          throw new Error('Session expired or unauthorized')
-        }
-        return readApiResponse(res)
+    if (token && savedToken.current === token) return
+    const controller = new AbortController()
+    setRead({ pending: true, error: '' })
+    fetch(`${API_BASE_URL}/users/me`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+      .then(response => {
+        if (!controller.signal.aborted && [401, 403].includes(response.status)) updateSession(null)
+        return readApiResponse(response)
       })
-      .then((data) => {
-        if (cancelled) return
+      .then(data => {
+        if (controller.signal.aborted) return
         setProfile(data)
-        setForm({ fullName: data.fullName || '', username: data.username || '' })
-        setState({ status: 'success', message: '' })
+        setForm(fields(data))
+        setRead({ pending: false, error: '' })
       })
-      .catch((error) => {
-        if (!cancelled) setState({ status: 'error', message: error.message || 'Failed to load profile.' })
+      .catch(error => {
+        if (!controller.signal.aborted) setRead({ pending: false, error: error.message || 'Failed to load account details.' })
       })
-    return () => { cancelled = true }
-  }, [token, updateSession])
+    return () => controller.abort()
+  }, [token, retry, updateSession])
+
+  const original = fields(profile)
+  const changed = form.fullName !== original.fullName || form.username !== original.username
+  const actor = read.pending || read.error ? user : profile
 
   async function onSave(event) {
     event.preventDefault()
-    if (state.status === 'saving') return
-    setState({ status: 'saving', message: '' })
+    if (!changed || saveRequest.current || read.pending || read.error) return
+    const controller = new AbortController()
+    saveRequest.current = controller
+    setSaving(true)
+    setFeedback(null)
     try {
       const data = await fetch(`${API_BASE_URL}/users/me`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(form),
+        signal: controller.signal,
       }).then(readApiResponse)
-      setProfile(data.user || data)
+      if (controller.signal.aborted) return
+      const updated = data.user || data
+      setProfile(updated)
+      setForm(fields(updated))
+      savedToken.current = data.token || null
       updateSession(data)
-      setState({ status: 'success', message: 'Profile updated.' })
+      setFeedback({ text: 'Profile updated.' })
     } catch (error) {
-      setState({ status: 'error', message: error.message })
+      if (!controller.signal.aborted) setFeedback({ error: true, text: error.message || 'Could not save your changes.' })
+    } finally {
+      saveRequest.current = null
+      setSaving(false)
     }
   }
 
+  function edit(event) {
+    const { name, value } = event.target
+    setForm(current => ({ ...current, [name]: value }))
+    setFeedback(null)
+  }
+
   return (
-    <section className="workspace settingsWorkspace">
-      <header className="settingsHeader">
-        <div className="settingsHeaderCopy">
-          <p className="ty-page-kicker">Account settings</p>
-          <h2 className="ty-page-title">Manage your profile</h2>
-          <p className="ty-body">Keep your public identity and account details up to date.</p>
-        </div>
-      </header>
+    <section className="profileFrame accountPage">
+      <div className="profileSurface">
+        <ProfileHeader title="Account settings" name={actor?.fullName || actor?.username}
+          actions={<ProfileAreaNav active="account" onNavigate={onNavigate} />}>
+          {actor?.fullName && <p className="accountDisplayName">{actor.fullName}</p>}
+          {actor?.username && <p className="profileHandle">@{actor.username}</p>}
+        </ProfileHeader>
+      </div>
 
-      {state.status === 'loading' ? <PageSkeleton variant="account" /> : <div className="settingsLayout">
-        <form className="settingsCard settingsForm" onSubmit={onSave}>
-          <div className="settingsCardHeader">
-            <h3>Profile details</h3>
-            <p>These details are used across your civic contribution activity.</p>
+      <div className="accountLayout">
+        <section className="profileSurface accountEditor" aria-labelledby="account-editor-title" aria-busy={read.pending || saving}>
+          <div className="accountEditorHead">
+            <h2 className="profileSectionTitle" id="account-editor-title">Edit public profile</h2>
+            <p>Your name and username identify you when you contribute or comment.</p>
           </div>
-          <div className="settingsFormFields">
-            <label>Full Name<input value={form.fullName} onChange={(event) => setForm((current) => ({ ...current, fullName: event.target.value }))} /></label>
-            <label>Username<input value={form.username} onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))} /></label>
-          </div>
-          <div className="settingsFormFooter">
-            <StatusLine state={state} />
-            <ActionButton busy={state.status === 'saving'} busyLabel="Saving…" type="submit">Save Changes</ActionButton>
-          </div>
-        </form>
-
-        <aside className="settingsCard settingsInfoCard" aria-label="Account overview">
-          <div className="settingsIdentity">
-            <span className="settingsAvatar" aria-hidden="true">{initialsFor(profile?.fullName || user?.fullName)}</span>
-            <div className="settingsIdentityText">
-              <strong>{profile?.fullName || user?.fullName || 'Your profile'}</strong>
-              <span>{profile?.email || user?.email || 'Email unavailable'}</span>
-            </div>
-          </div>
-          <div className="settingsInfoBlock">
-            <h3>Account overview</h3>
-            <dl className="settingsInfoList">
-              <div className="settingsInfoRow"><dt>Role</dt><dd>{profile?.role || user?.role || '—'}</dd></div>
-              <div className="settingsInfoRow"><dt>Status</dt><dd><span className="settingsStatus">{profile?.accountStatus || profile?.status || 'Active'}</span></dd></div>
-            </dl>
-          </div>
+          {read.pending ? <LoadingSkeleton label="Loading account details" rows={3} />
+            : read.error ? <div className="accountReadError">
+              <p className="profileFeedback error" role="alert">{read.error}</p>
+              <button type="button" className="profileAction" onClick={() => setRetry(value => value + 1)}>Try again</button>
+            </div> : <form className="accountEditorForm" onSubmit={onSave}>
+              <fieldset disabled={saving}>
+                <label htmlFor="account-name">Full name</label>
+                <input id="account-name" name="fullName" autoComplete="name" maxLength={150} value={form.fullName} onChange={edit} />
+                <label htmlFor="account-username">Username</label>
+                <input id="account-username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                  aria-describedby="account-username-hint" required minLength={3} maxLength={80} pattern={'[A-Za-z0-9_.\\-]+'}
+                  value={form.username} onChange={edit} />
+                <p id="account-username-hint">Use 3–80 letters, numbers, dots, underscores, or hyphens.</p>
+              </fieldset>
+              {feedback && <p className={`profileFeedback${feedback.error ? ' error' : ''}`} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
+              <div className="accountEditorActions">
+                <button className="profileAction" type="button" disabled={!changed || saving}
+                  onClick={() => { setForm(original); setFeedback(null) }}>Cancel changes</button>
+                <ActionButton className="profileAction primary" busy={saving} busyLabel="Saving…" disabled={!changed} type="submit">Save changes</ActionButton>
+              </div>
+            </form>}
+        </section>
+        <aside className="profileSurface accountDetails" aria-labelledby="account-details-title">
+          <h2 className="profileSectionTitle" id="account-details-title">Account details</h2>
+          <ProfileAccountDetails actor={actor} showEmail />
         </aside>
-      </div>}
+      </div>
     </section>
   )
 }
