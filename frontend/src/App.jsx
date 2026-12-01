@@ -1,3 +1,4 @@
+import ActionButton from './components/ActionButton'
 import { LoadingSkeleton } from "./components/Skeletons"
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { API_BASE_URL, readApiResponse } from './api/client'
@@ -963,7 +964,7 @@ function App() {
                 <StatusLine state={createState} />
                 <div className="editModalActions">
                   <button onClick={() => setIsCreateOpen(false)} type="button">Cancel</button>
-                  <button disabled={createState.status === 'loading'} type="submit">Create Politician</button>
+                  <ActionButton busy={createState.status === 'loading'} busyLabel="Creating…" type="submit">Create Politician</ActionButton>
                 </div>
               </form>
             </div>
@@ -1450,10 +1451,10 @@ function LegacyComparisonPanel({ compareIds, onChange, onModalOpenChange, onSubm
 
           <span className="compareDivider" aria-hidden="true" />
 
-          <button disabled={compareDisabled} type="submit" className="compareSubmitButton">
+          <ActionButton busy={state.status === 'loading'} busyLabel="Comparing" disabled={compareDisabled} type="submit" className="compareSubmitButton">
             <ScaleIcon size={18} />
-            <span>{state.status === 'loading' ? <LoadingSkeleton inline label="Comparing" /> : 'Compare Selected'}</span>
-          </button>
+            <span>Compare Selected</span>
+          </ActionButton>
 
           <span className="compareDivider" aria-hidden="true" />
 

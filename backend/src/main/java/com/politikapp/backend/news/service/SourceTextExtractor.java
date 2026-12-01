@@ -65,7 +65,7 @@ public class SourceTextExtractor {
         }
         SourceImageResponse image = articleImage(document, download.uri(), title);
         document.select("script,style,nav,footer,header,aside,form").remove();
-        var articleBody = document.selectFirst("[itemprop=articleBody], .com-content-article__body, .entry-content, .post-content, .article-content, .article-body");
+        var articleBody = articleBody(document, download.uri().getHost());
         var main = articleBody == null ? document.selectFirst("article") : articleBody;
         if (main == null) main = document.selectFirst("main, [role=main]");
         if (publishedAt == null && heading != null) {
@@ -81,6 +81,7 @@ public class SourceTextExtractor {
         for (var node : body.select(".details")) if (node.text().trim().matches("(?i)^Author:\\s*[^|]{1,120}\\s*\\|\\s*\\d{1,2}\\s+" + monthName + "\\s+\\d{4}\\s*$")) node.remove();
         body.select(".entry-meta, .post-meta, .byline, .author, .posted-on, .entry-date, .post-date, time[itemprop=datePublished], .share-buttons, .social-share, .sharedaddy, .related-posts, .wp-block-post-author, .wp-block-post-date").remove();
         for (var node : body.select("h1,h2")) if (node.text().equalsIgnoreCase(title)) node.remove();
+        var originalBody = body.clone();
         for (var node : body.select("p")) {
             String value = node.text().trim();
             String cleaned = cleanLeadingMetadata(value, null);
@@ -96,23 +97,36 @@ public class SourceTextExtractor {
             if (node.text().equalsIgnoreCase(title)) node.remove();
         }
         String text = bounded(cleanLeadingMetadata(readableText(body), title));
-        // Some publishers use a leaf div for each paragraph. Preserve those existing boundaries.
-        for (var block : body.select("div, p")) {
-            if (block.text().isBlank() && block.select("img, hr").isEmpty()) {
-                block.remove();
-            } else if (block.normalName().equals("div") && !block.text().isBlank()
-                    && block.getAllElements().stream().skip(1).noneMatch(Element::isBlock)) {
-                block.tagName("p");
-            }
-        }
-        var publishingFormat = new Document.OutputSettings().prettyPrint(false);
-        var clean = Jsoup.parseBodyFragment(Jsoup.clean(body.html(), download.uri().toString(),
-                ARTICLE_MARKUP, publishingFormat));
-        clean.outputSettings(publishingFormat);
-        for (var paragraph : clean.select("p:empty")) paragraph.remove();
-        String html = clean.body().html();
+        String html = originalHtml(originalBody, download.uri().toString(), title);
         return new Extracted(title, text, publishedAt, author, image,
                 text.isBlank() || html.length() > 180_000 ? null : html, legacyText, articleBody != null);
+    }
+
+    private static Element articleBody(Document document, String host) {
+        String publisher = host == null ? "" : host.toLowerCase(Locale.ROOT).replaceFirst("^www\\.", "");
+        Element scoped = switch (publisher) {
+            case "da.gov.ph" -> document.selectFirst(".content .col-sm-8 > article");
+            case "officialgazette.gov.ph" -> document.selectFirst("article .entry-content, article [itemprop=articleBody], .hentry .entry-content");
+            default -> null;
+        };
+        return scoped != null ? scoped : document.selectFirst(
+                "[itemprop=articleBody], .com-content-article__body, .entry-content, .post-content, .article-content, .article-body");
+    }
+
+    static String originalHtml(Element body, String url, String title) {
+        body.select("script, style, nav, footer, aside, form, dl.article-info, .article-info-term, .page-header, .tags, .pagenavigation, .pagination").remove();
+        for (var node : body.select("h1,h2,h3")) {
+            if (node.text().equalsIgnoreCase(title)) node.remove();
+        }
+        var publishingFormat = new Document.OutputSettings().prettyPrint(false);
+        var clean = Jsoup.parseBodyFragment(Jsoup.clean(body.html(), url, ARTICLE_MARKUP, publishingFormat));
+        clean.outputSettings(publishingFormat);
+        for (var block : clean.select("p, div")) {
+            if (block.text().isBlank() && block.select("br, hr").isEmpty()) block.remove();
+            else if ("div".equals(block.normalName())
+                    && block.getAllElements().stream().skip(1).noneMatch(Element::isBlock)) block.tagName("p");
+        }
+        return clean.body().html();
     }
 
     private Instant parsePublishedDate(String value) {

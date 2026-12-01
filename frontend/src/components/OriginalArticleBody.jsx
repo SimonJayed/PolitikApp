@@ -26,19 +26,21 @@ function renderNode(node, key) {
   return createElement(tag === 'h1' ? 'h2' : tag, props, Array.from(node.childNodes, renderNode))
 }
 
-export default function OriginalArticleBody({ html, text, title, sourceAvailable }) {
+export default function OriginalArticleBody({ html, text, sourceAvailable, archiveUrl }) {
   const body = useMemo(() => {
     if (!html || typeof DOMParser === 'undefined') return null
     const parsed = new DOMParser().parseFromString(html, 'text/html')
     return parsed.body.textContent.trim() ? Array.from(parsed.body.childNodes, renderNode) : null
   }, [html])
-  const repeatedTitle = title && text?.startsWith(title) && /^\s/.test(text.slice(title.length))
-  const savedText = repeatedTitle ? text.slice(title.length).trimStart() : text
-  const paragraphs = savedText?.split(/\r?\n[ \t]*\r?\n/).filter(paragraph => paragraph.trim()) || []
+  const paragraphs = text?.split(/\r?\n[^\S\r\n]*\r?\n/).filter(paragraph => paragraph.trim()) || []
+  const archiveLink = safeNewsUrl(archiveUrl)
 
   return (
     <>
-      {body || (paragraphs.length ? <>
+      {body && archiveLink && <p className="readerOriginalNote">
+        Official archival copy from the <a href={archiveLink} target="_blank" rel="noopener noreferrer">Supreme Court E-Library</a>.
+      </p>}
+      {body ? <div className="readerPublisherMarkup">{body}</div> : (paragraphs.length ? <>
         {paragraphs.length === 1 && <p className="readerOriginalNote">
           Publisher formatting is unavailable for this saved copy.{sourceAvailable && ' The publisher website may have the original layout.'}
         </p>}

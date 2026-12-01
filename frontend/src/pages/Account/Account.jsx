@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from "../../components/Skeletons"
+import ActionButton from '../../components/ActionButton'
 import { useEffect, useState } from 'react'
 import { API_BASE_URL, readApiResponse } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
@@ -45,7 +45,8 @@ export default function Account({ token, user }) {
 
   async function onSave(event) {
     event.preventDefault()
-    setState({ status: 'loading', message: 'Saving profile...' })
+    if (state.status === 'saving') return
+    setState({ status: 'saving', message: '' })
     try {
       const data = await fetch(`${API_BASE_URL}/users/me`, {
         method: 'PUT',
@@ -82,7 +83,7 @@ export default function Account({ token, user }) {
           </div>
           <div className="settingsFormFooter">
             <StatusLine state={state} />
-            <button type="submit" disabled={state.status === 'loading'}>{state.status === 'loading' ? <LoadingSkeleton inline label="Saving" /> : 'Save Changes'}</button>
+            <ActionButton busy={state.status === 'saving'} busyLabel="Saving…" type="submit">Save Changes</ActionButton>
           </div>
         </form>
 

@@ -38,11 +38,18 @@ export default function NewsArticleReader({
   useEffect(() => {
     if (!originalLoading) return
     const controller = new AbortController()
-    fetch(url + '/original', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]) })
+    let current = true
+    const timeout = setTimeout(() => controller.abort(), 20_000)
+    fetch(url + '/original', { signal: controller.signal, cache: 'no-store' })
       .then(readApiResponse)
-      .then(data => { if (!controller.signal.aborted) setOriginalLayout({ html: data.html }) })
-      .catch(() => { if (!controller.signal.aborted) setOriginalLayout({ html: null }) })
-    return () => controller.abort()
+      .then(data => { if (current) setOriginalLayout(data) })
+      .catch(() => { if (current) setOriginalLayout({ html: null }) })
+      .finally(() => clearTimeout(timeout))
+    return () => {
+      current = false
+      clearTimeout(timeout)
+      controller.abort()
+    }
   }, [originalLoading, originalText, url])
 
   function navigate(event, showOriginal) {
@@ -91,8 +98,8 @@ export default function NewsArticleReader({
                   <OriginalArticleBody
                     html={originalLayout?.html}
                     text={originalText}
-                    title={article.originalTitle}
                     sourceAvailable={Boolean(sourceUrl)}
+                    archiveUrl={originalLayout?.archiveUrl}
                   />
                 )
               ) : <>

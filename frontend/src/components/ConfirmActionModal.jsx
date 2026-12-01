@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from "./Skeletons"
+import ActionButton from './ActionButton'
 import BaseModal from './BaseModal'
 
 function ConfirmActionModal({
@@ -38,14 +38,14 @@ function ConfirmActionModal({
             <button disabled={isSubmitting} onClick={onCancel} type="button">
               {cancelLabel}
             </button>
-            <button
+            <ActionButton busy={isSubmitting} busyLabel="Processing"
               className={isDanger ? 'dangerButton' : ''}
               disabled={isSubmitting}
               onClick={onConfirm}
               type="submit"
             >
-              {isSubmitting ? <LoadingSkeleton inline label="Processing" /> : confirmLabel}
-            </button>
+              {confirmLabel}
+            </ActionButton>
           </div>
         </div>
       </div>

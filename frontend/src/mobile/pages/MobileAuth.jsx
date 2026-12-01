@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from "../../components/Skeletons"
+import ActionButton from '../../components/ActionButton'
 import { useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
 import { ArrowLeftIcon } from '../../components/icons/Lucide'
@@ -236,7 +236,7 @@ export function MobileAuth({ initialMode = 'login', onBack }) {
             />
           </div>
 
-          <button
+          <ActionButton busy={loading} busyLabel="Processing"
             type="submit"
             disabled={loading}
             className="mobileCardAction"
@@ -248,8 +248,8 @@ export function MobileAuth({ initialMode = 'login', onBack }) {
               opacity: loading ? 0.7 : 1,
             }}
           >
-            {loading ? <LoadingSkeleton inline label="Processing" /> : mode === 'login' ? 'Sign In' : 'Create Account'}
-          </button>
+            {mode === 'login' ? 'Sign In' : 'Create Account'}
+          </ActionButton>
         </form>
 
         <div style={{ textAlign: 'center', marginTop: '20px' }}>

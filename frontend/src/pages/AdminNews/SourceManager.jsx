@@ -1,3 +1,4 @@
+import ActionButton from '../../components/ActionButton'
 import { LoadingSkeleton } from "../../components/Skeletons"
 import { useEffect, useState } from 'react'
 import { API_BASE_URL, readApiResponse } from '../../api/client'
@@ -68,7 +69,7 @@ export default function SourceManager({ token, refreshSignal }) {
         </select></label>
         <label className="admCheckLabel"><input type="checkbox" checked={draft.active} onChange={event => setDraft({ ...draft, active: event.target.checked })} />Approve source for retrieval</label>
         <div className="admFormActions">
-          <button className="adminBtn adminBtnPrimary" disabled={busy} type="submit">{busy ? <LoadingSkeleton inline label="Saving" /> : 'Save source'}</button>
+          <ActionButton busy={busy} busyLabel="Saving" className="adminBtn adminBtnPrimary" disabled={busy} type="submit">Save source</ActionButton>
           {id && <button className="adminBtn adminBtnSecondary" disabled={busy} type="button" onClick={() => { setId(null); setDraft(empty) }}>Cancel edit</button>}
         </div>
       </form>

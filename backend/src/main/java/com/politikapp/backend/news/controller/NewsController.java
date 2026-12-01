@@ -19,6 +19,7 @@ import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -62,8 +63,10 @@ public class NewsController {
     }
 
     @GetMapping("/news/{id}/original")
-    public OriginalArticleService.OriginalView original(@PathVariable UUID id) {
-        return originals.read(id);
+    public ResponseEntity<OriginalArticleService.OriginalView> original(@PathVariable UUID id) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(originals.read(id));
     }
 
     @GetMapping("/news/categories")

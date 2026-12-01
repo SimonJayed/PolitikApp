@@ -1,0 +1,52 @@
+.actionButtonContent {
+  display: inline-grid;
+  position: relative;
+  align-items: center;
+  vertical-align: middle;
+  max-width: 100%;
+  gap: inherit;
+}
+
+.actionButtonLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+}
+
+.actionButtonContent[data-busy] > .actionButtonLabel { visibility: hidden; }
+
+.actionButtonProgress {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35em;
+  container-type: inline-size;
+}
+
+.actionButtonProgressLabel {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actionButtonSpinner {
+  flex: none;
+  width: .9em;
+  height: .9em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: actionButtonSpin .7s linear infinite;
+}
+
+@container (max-width: 4.25rem) {
+  .actionButtonProgressLabel { display: none; }
+}
+
+@keyframes actionButtonSpin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .actionButtonSpinner { animation: none; }
+}

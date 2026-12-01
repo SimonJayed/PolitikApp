@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from "../../components/Skeletons"
+import ActionButton from '../../components/ActionButton'
 import BaseModal from '../../components/BaseModal'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ScaleIcon } from '../../components/icons/Lucide'
@@ -292,10 +292,10 @@ export default function ComparisonPanel({ compareIds, onChange, onModalOpenChang
 
       <form className="cmpBar" onSubmit={submit}>
         <BarSlot side={SIDES[0]} politician={selected.idA} onClear={() => setSide('idA', '')} />
-        <button type="submit" className="cmpSubmit" disabled={isLoading || !compatiblePair}>
+        <ActionButton busy={isLoading} busyLabel="Comparing" type="submit" className="cmpSubmit" disabled={isLoading || !compatiblePair}>
           <ScaleIcon size={18} />
-          <span>{isLoading ? <LoadingSkeleton inline label="Comparing" /> : 'Compare selected'}</span>
-        </button>
+          <span>Compare selected</span>
+        </ActionButton>
         <BarSlot side={SIDES[1]} politician={selected.idB} onClear={() => setSide('idB', '')} />
       </form>
 

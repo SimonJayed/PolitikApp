@@ -1,3 +1,4 @@
+import ActionButton from '../../components/ActionButton'
 import { LoadingSkeleton } from "../../components/Skeletons"
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { congressRecordsPath, congressRequest } from '../../api/congress'
@@ -235,9 +236,9 @@ export default function OpenCongress({ token, politicians = [] }) {
               <h3>Bulk identity match preview</h3>
               <p className="cgHint">Compare every existing profile with imported people. This is read-only; it does not link identities or publish records.</p>
             </div>
-            <button type="button" className="cgBtn" disabled={bulkPreviewState.loading} onClick={loadBulkPreview}>
-              {bulkPreviewState.loading ? <LoadingSkeleton inline label="Checking profiles" /> : 'Preview bulk matches'}
-            </button>
+            <ActionButton busy={bulkPreviewState.loading} busyLabel="Checking profiles" type="button" className="cgBtn" disabled={bulkPreviewState.loading} onClick={loadBulkPreview}>
+              Preview bulk matches
+            </ActionButton>
           </div>
           {bulkPreviewState.error && <div className="cgAlert" role="alert">{bulkPreviewState.error}</div>}
           {bulkPreview && <>
@@ -249,9 +250,9 @@ export default function OpenCongress({ token, politicians = [] }) {
               <div className="unmatched"><dt>Unmatched</dt><dd>{bulkPreview.unmatched}</dd></div>
             </dl>
             {bulkPreview.ready > 0 && <div className="cgActions">
-              <button type="button" className="cgBtn cgBtnPrimary" disabled={bulkLinkState.loading || bulkPreviewState.loading} onClick={applyBulkLinks}>
-                {bulkLinkState.loading ? <LoadingSkeleton inline label="Linking approved matches" /> : `Link ${bulkPreview.ready} approved matches`}
-              </button>
+              <ActionButton busy={bulkLinkState.loading} busyLabel="Linking approved matches" type="button" className="cgBtn cgBtnPrimary" disabled={bulkLinkState.loading || bulkPreviewState.loading} onClick={applyBulkLinks}>
+                {`Link ${bulkPreview.ready} approved matches`}
+              </ActionButton>
             </div>}
             {bulkLinkState.error && <div className="cgAlert" role="alert">{bulkLinkState.error} Refresh the preview before retrying.</div>}
             {bulkLinkState.result && <div className="cgNotice success" role="status">Linked {bulkLinkState.result.linked} profiles; {bulkLinkState.result.alreadyLinked} were already linked.</div>}

@@ -1,5 +1,5 @@
+import ActionButton from '../ActionButton'
 import BaseModal from '../BaseModal'
-import { LoadingSkeleton } from "../Skeletons"
 import { useState } from 'react'
 import { AlertTriangleIcon, CircleCheckIcon, CircleXIcon } from '../icons/Lucide'
 
@@ -242,7 +242,7 @@ export default function ChallengeRecordModal({
                 >
                   Cancel
                 </button>
-                <button
+                <ActionButton busy={loading} busyLabel="Submitting Dispute"
                   type="submit"
                   disabled={loading}
                   style={{
@@ -260,8 +260,8 @@ export default function ChallengeRecordModal({
                     gap: '6px',
                   }}
                 >
-                  {loading ? <LoadingSkeleton inline label="Submitting Dispute" /> : 'File Public Challenge'}
-                </button>
+                  File Public Challenge
+                </ActionButton>
               </div>
             </form>
           )}

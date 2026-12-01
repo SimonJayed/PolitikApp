@@ -114,6 +114,8 @@
   white-space: pre-line;
 }
 
+.readerPublisherMarkup :is(p, li, dd) { white-space: normal; }
+
 .readerProse :is(strong, b) { color: #10264b; font-weight: 700; }
 .readerProse :is(ul, ol) { padding-inline-start: 1.55em; }
 .readerProse ul { list-style: disc; }
@@ -146,6 +148,9 @@
   background: var(--bg-inset);
   color: var(--text-muted);
   font-size: .875rem;
+}
+@media (min-width: 1024px) {
+  .readerOriginal :is(p, li, dd):not(.readerOriginalNote) { text-align: justify; }
 }
 @media (max-width: 600px) {
   .readerProse { font-size: 16px; line-height: 1.7; }

@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from "../Skeletons"
+import ActionButton from '../ActionButton'
 import React, { useEffect } from 'react';
 import SourceUrlInput from './SourceUrlInput';
 import SubmissionStatusAlert from './SubmissionStatusAlert';
@@ -151,9 +151,9 @@ export default function EditSubmissionForm({
         </label>
 
         <div className="formFooter">
-          <button disabled={state.status === 'loading'} type="submit">
-            {state.status === 'loading' ? <LoadingSkeleton inline label="Saving" /> : 'Publish verified record'}
-          </button>
+          <ActionButton busy={state.status === 'loading'} busyLabel="Saving" disabled={state.status === 'loading'} type="submit">
+            Publish verified record
+          </ActionButton>
         </div>
 
         <SubmissionStatusAlert state={state} />

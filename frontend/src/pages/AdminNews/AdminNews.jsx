@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from "../../components/Skeletons"
+import ActionButton from '../../components/ActionButton'
 import { useEffect, useMemo, useState } from 'react'
 import { aiActionNotice, canProcessAi, canRejectArticle, planBulkNewsAction, runConcurrentNewsActions } from '../../features/news/newsWorkflow'
 import { API_BASE_URL, readApiResponse } from '../../api/client'
@@ -162,8 +162,9 @@ export default function AdminNews({ token, user, politicians = [] }) {
   }
 
   async function fetchLatest() {
+    if (busy || retrieving) return
     setFetchResult(null)
-    setActionState({ status: 'loading', message: 'Fetching latest government articles...' })
+    setActionState({ status: 'loading', operation: 'fetch', message: 'Fetching latest government articles...' })
     try {
       await fetch(`${API_BASE_URL}/api/admin/news/fetch`, {
         method: 'POST',
@@ -177,8 +178,9 @@ export default function AdminNews({ token, user, politicians = [] }) {
 
   async function submitArticleUrl(event) {
     event.preventDefault()
+    if (busy || !manualSourceId) return
     setManualResult(null)
-    setActionState({ status: 'loading', message: 'Checking the official article URL...' })
+    setActionState({ status: 'loading', operation: 'submit-url', message: 'Checking the official article URL...' })
     try {
       const result = await fetch(`${API_BASE_URL}/api/admin/news/submit-url`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -195,8 +197,8 @@ export default function AdminNews({ token, user, politicians = [] }) {
   }
 
   async function saveEdits() {
-    if (!selected) return
-    setActionState({ status: 'loading', message: 'Saving review edits...' })
+    if (!selected || busy) return
+    setActionState({ status: 'loading', operation: 'save', message: 'Saving review edits...' })
     try {
       const updated = await fetch(`${API_BASE_URL}/api/admin/news/${selected.id}`, {
         method: 'PATCH',
@@ -212,8 +214,8 @@ export default function AdminNews({ token, user, politicians = [] }) {
   }
 
   async function runAction(path, options = {}) {
-    if (!selected) return
-    setActionState({ status: 'loading', message: options.loading || 'Updating article...' })
+    if (!selected || busy) return
+    setActionState({ status: 'loading', operation: path, message: options.loading || 'Updating article...' })
     try {
       const updated = await fetch(`${API_BASE_URL}/api/admin/news/${selected.id}/${path}`, {
         method: 'POST',
@@ -283,10 +285,10 @@ export default function AdminNews({ token, user, politicians = [] }) {
           <h1>News Review</h1>
           <p>Fetch recent articles from approved government sources. New articles enter Pending Review; nothing is published until an admin approves and publishes it.</p>
         </div>
-        <button className={`adminBtn adminBtnGold${retrieving ? ' isBusy' : ''}`} disabled={busy || retrieving} type="button" onClick={fetchLatest}>
-          <span className={retrieving ? 'adminSpin' : undefined}><RefreshCwIcon size={17} /></span>
-          <span>{retrieving ? <LoadingSkeleton inline label="Fetching" /> : 'Fetch Latest News'}</span>
-        </button>
+        <ActionButton busy={retrieving || actionState.operation === 'fetch'} busyLabel="Fetching…" className="adminBtn adminBtnGold" disabled={busy} type="button" onClick={fetchLatest}>
+          <RefreshCwIcon size={17} />
+          <span>Fetch Latest News</span>
+        </ActionButton>
       </header>
 
       <section className="adminSummaryGrid" aria-label="News review summary">
@@ -321,7 +323,7 @@ export default function AdminNews({ token, user, politicians = [] }) {
           <label>Official article URL <input required type="url" value={manualUrl} onChange={event => setManualUrl(event.target.value)} placeholder="https://..." /></label>
           <label>Article title, if known <input value={manualTitle} onChange={event => setManualTitle(event.target.value)} /></label>
           <label>Publication date, if known <input type="date" value={manualDate} onChange={event => setManualDate(event.target.value)} /></label>
-          <button className="adminBtn adminBtnPrimary" disabled={busy || !manualSourceId} type="submit">Check and add to review</button>
+          <ActionButton className="adminBtn adminBtnPrimary" busy={actionState.operation === 'submit-url'} busyLabel="Checking…" disabled={busy || !manualSourceId} type="submit">Check and add to review</ActionButton>
         </form>
         {manualResult && <p className="adminNote" role="status">{manualResult.retrieved} complete, {manualResult.incomplete} incomplete, {manualResult.irrelevant || 0} outside news focus, {manualResult.duplicates} duplicate, {manualResult.blocked} access-denied requests, {manualResult.notRetried} not retried, {manualResult.failed} failed.</p>}
         {manualResult?.issues?.map((issue, index) => <p className="adminNote" key={index}>{issue.stage} · {issue.outcome}: {issue.url} — {issue.detail}</p>)}
@@ -340,10 +342,8 @@ export default function AdminNews({ token, user, politicians = [] }) {
         <p>Filter by status, then select articles on this page. Approve requires Pending Review and a summary; incomplete articles cannot be approved or published.</p>
       </div>
 
-      {(actionState.status === "loading" || retrieving) && <LoadingSkeleton label={actionState.message || "Fetching government articles"} rows={2} />}
-
       {state.status === 'error' && state.message && <div className={`adminNewsNotice ${state.status}`}>{state.message}</div>}
-      {actionState.message && actionState.status !== 'loading' && <div className={`adminNewsNotice ${actionState.status}`}>{actionState.message}</div>}
+      {actionState.message && <div role={actionState.status === 'error' ? 'alert' : 'status'} className={`adminNewsNotice ${actionState.status}`}>{actionState.message}</div>}
 
       <section className="adminArticleTableWrap" aria-label="Administrative article queue">
         {state.status === 'loading' && <PageSkeleton variant="admin" />}
@@ -366,11 +366,11 @@ export default function AdminNews({ token, user, politicians = [] }) {
                 Select all on page
               </label>
               <span>{selectedIds.length} selected</span>
-              {bulkActions.map(action => <button key={action.path} className={`adminBtn adminBtnSm adminBtn${action.tone}`}
+              {bulkActions.map(action => <ActionButton key={action.path} className={`adminBtn adminBtnSm adminBtn${action.tone}`}
+                busy={bulkProgress?.path === action.path} busyLabel="Updating…"
                 disabled={busy || !bulkPlans[action.path].eligible.length} type="button" onClick={() => runBulkAction(action.path)}>
-                {bulkProgress?.path === action.path && <LoadingSkeleton inline label="Updating news" />}
-                {action.label} ({bulkPlans[action.path].eligible.length})
-              </button>)}
+                {action.label} ({bulkProgress?.path === action.path ? bulkProgress.total : bulkPlans[action.path].eligible.length})
+              </ActionButton>)}
               <span className="adminBulkHint">Counts show eligible selected articles.</span>
             </div>
             <table className="adminArticleTable">
@@ -503,12 +503,12 @@ export default function AdminNews({ token, user, politicians = [] }) {
             </div>
 
             <footer className="reviewActions">
-              <button className="adminBtn adminBtnSave" disabled={busy} type="button" onClick={saveEdits}>Save Edits</button>
-              <button className="adminBtn adminBtnAi" disabled={busy || dirty || !canProcessAi(selected)} type="button" onClick={() => runAction('process-ai', { loading: 'Processing article with AI...', resolveNotice: aiActionNotice })}>Process with AI</button>
-              <button className="adminBtn adminBtnApprove" disabled={busy || dirty || isIncomplete || selected.status !== 'PENDING_REVIEW'} type="button" onClick={() => runAction('approve', { success: 'Article approved. Publish separately when ready.' })}>Approve</button>
-              <button className="adminBtn adminBtnPublish" disabled={busy || dirty || isIncomplete || !['APPROVED', 'UNPUBLISHED'].includes(selected.status)} type="button" onClick={() => runAction('publish', { success: 'Article published.' })}>Publish</button>
-              <button className="adminBtn adminBtnUnpublish" disabled={busy || selected.status !== 'PUBLISHED'} type="button" onClick={() => runAction('unpublish', { success: 'Article unpublished.' })}>Unpublish</button>
-              <button className="adminBtn adminBtnReject" disabled={busy || !canRejectArticle(selected)} type="button" onClick={() => runAction('reject', { body: { reason: draft.reviewNotes || 'Rejected by admin.' }, success: 'Article rejected.' })}>Reject</button>
+              <ActionButton className="adminBtn adminBtnSave" busy={actionState.operation === 'save'} busyLabel="Saving…" disabled={busy} type="button" onClick={saveEdits}>Save Edits</ActionButton>
+              <ActionButton className="adminBtn adminBtnAi" busy={actionState.operation === 'process-ai'} busyLabel="Processing…" disabled={busy || dirty || !canProcessAi(selected)} type="button" onClick={() => runAction('process-ai', { loading: 'Processing article with AI...', resolveNotice: aiActionNotice })}>Process with AI</ActionButton>
+              <ActionButton className="adminBtn adminBtnApprove" busy={actionState.operation === 'approve'} busyLabel="Approving…" disabled={busy || dirty || isIncomplete || selected.status !== 'PENDING_REVIEW'} type="button" onClick={() => runAction('approve', { success: 'Article approved. Publish separately when ready.' })}>Approve</ActionButton>
+              <ActionButton className="adminBtn adminBtnPublish" busy={actionState.operation === 'publish'} busyLabel="Publishing…" disabled={busy || dirty || isIncomplete || !['APPROVED', 'UNPUBLISHED'].includes(selected.status)} type="button" onClick={() => runAction('publish', { success: 'Article published.' })}>Publish</ActionButton>
+              <ActionButton className="adminBtn adminBtnUnpublish" busy={actionState.operation === 'unpublish'} busyLabel="Unpublishing…" disabled={busy || selected.status !== 'PUBLISHED'} type="button" onClick={() => runAction('unpublish', { success: 'Article unpublished.' })}>Unpublish</ActionButton>
+              <ActionButton className="adminBtn adminBtnReject" busy={actionState.operation === 'reject'} busyLabel="Rejecting…" disabled={busy || !canRejectArticle(selected)} type="button" onClick={() => runAction('reject', { body: { reason: draft.reviewNotes || 'Rejected by admin.' }, success: 'Article rejected.' })}>Reject</ActionButton>
             </footer>
 
             {selectedIndex >= 0 && <p className="adminMeta">Article {selectedIndex + 1} of {items.length}</p>}

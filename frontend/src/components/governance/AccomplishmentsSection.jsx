@@ -1,3 +1,4 @@
+import ActionButton from '../ActionButton'
 import { LoadingSkeleton } from "../Skeletons"
 import { useEffect, useRef, useState } from 'react'
 import { API_BASE_URL, readApiResponse } from '../../api/client'
@@ -167,7 +168,7 @@ export default function AccomplishmentsSection({ politicianId, isAdmin, token, r
           </select></label>
           {formError && <p role="alert">{formError}</p>}
           <div className="prManageActions">
-            <button className="prBtn prBtnPrimaryDark" type="submit" disabled={busy}>{busy ? <LoadingSkeleton inline label="Saving" /> : 'Save accomplishment'}</button>
+            <ActionButton busy={busy} busyLabel="Saving" className="prBtn prBtnPrimaryDark" type="submit" disabled={busy}>Save accomplishment</ActionButton>
             <button className="prBtn prBtnOutline" type="button" disabled={busy} onClick={() => setEditor(null)}>Cancel</button>
           </div>
         </form>

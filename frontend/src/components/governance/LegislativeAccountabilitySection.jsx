@@ -99,7 +99,7 @@ function RecordEditor({ editor, setEditor, busy, error, onSave, onClose }) {
       {withdrawnAt && <p className="legAccountabilityWide">Saving a withdrawn record restores it. Verified records are visible on the public profile.</p>}
       <div className="legAccountabilityActions legAccountabilityWide">
         <button type="button" className="prBtn prBtnOutline" disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="submit" className="prBtn prBtnPrimaryDark" disabled={busy}>{busy ? 'Saving…' : 'Save record'}</button>
+        <ActionButton type="submit" className="prBtn prBtnPrimaryDark" busy={busy} busyLabel="Saving…">Save record</ActionButton>
       </div>
     </form>
   </BaseModal>
@@ -240,3 +240,4 @@ export default function LegislativeAccountabilitySection({ politicianId, isAdmin
       onSave={event => { event.preventDefault(); change('SAVE', editor) }} onClose={() => setEditor(null)} />}
   </section>
 }
+import ActionButton from '../ActionButton'

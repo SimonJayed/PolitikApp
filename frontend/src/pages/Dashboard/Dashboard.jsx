@@ -1,4 +1,5 @@
 import { LoadingSkeleton } from "../../components/Skeletons"
+import ActionButton from '../../components/ActionButton'
 import { updateNewsArticle } from '../../features/news/newsArticleCache'
 import { newsPath } from '../../config/appRoutes'
 import { fetchReadWithRetry } from '../../api/readRequest'
@@ -195,11 +196,11 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
     return { categoryList, engagement, publications, sampleSize: items.length }
   }, [insights.items])
 
-  async function guarded(key, task) {
+  async function guarded(key, task, operation = true) {
     const requestKey = (token || 'guest') + ':' + key
     if (writes.current.has(requestKey)) return
     writes.current.add(requestKey)
-    setBusy(all => ({ ...all, [key]: true }))
+    setBusy(all => ({ ...all, [key]: operation }))
     try {
       await task()
     } catch (error) {
@@ -264,7 +265,7 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
       const items = updateNewsComments(newsCache, newsId, current => current.map(item => item.id === comment.id ? updated : item))
       setCommentsByPost(all => ({ ...all, [newsId]: { ...all[newsId], items } }))
       setToast({ text: updated.voteType ? 'Vote saved' : 'Vote removed' })
-    })
+    }, voteType)
   }
 
   function updateArticles(id, update) {
@@ -290,12 +291,12 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
   function bookmarkButton(post) {
     const saved = Boolean(savedById[post.id] ?? post.saved)
     const pending = Boolean(busy['save-' + post.id])
-    return <button className="saveIconButton" aria-pressed={saved} aria-busy={pending}
+    return <ActionButton className="saveIconButton" aria-pressed={saved} busy={pending} busyLabel="Saving…"
       aria-label="Bookmark article" title={saved ? 'Remove bookmark' : 'Bookmark article'}
-      type="button" disabled={pending} onClick={() => savePost(post)}>
+      type="button" onClick={() => savePost(post)}>
       <BookmarkIcon fill={saved ? 'currentColor' : 'none'} size={17} aria-hidden="true" />
-      <span aria-hidden="true">{pending ? <LoadingSkeleton inline label="Saving" /> : saved ? 'Saved' : 'Bookmark'}</span>
-    </button>
+      <span aria-hidden="true">{saved ? 'Saved' : 'Bookmark'}</span>
+    </ActionButton>
   }
 
   function discussion(post) {
@@ -311,7 +312,7 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
           placeholder="Share your thoughts…" value={draft} readOnly={submitting}
           onChange={event => setDrafts(all => ({ ...all, [id]: event.target.value }))} />
         <p className="commentHint">Comments appear anonymously. {draft.length}/1000</p>
-        <button disabled={!draft.trim() || submitting} type="submit">{submitting ? <LoadingSkeleton inline label="Posting" /> : 'Post Comment'}</button>
+        <ActionButton disabled={!draft.trim()} busy={submitting} busyLabel="Posting…" type="submit">Post Comment</ActionButton>
       </form> : <p className="commentHint"><button type="button" onClick={() => onAuthPrompt?.('comment')}>Sign in</button> to join the discussion.</p>}
       {comments?.status === 'loading' && <LoadingSkeleton label="Loading comments" />}
       {comments?.status === 'error' && <div role="alert"><p>{comments.message}</p>
@@ -328,12 +329,14 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
           {[['UP', 'Upvote', comment.upvotes, ThumbUpIcon], ['DOWN', 'Downvote', comment.downvotes, ThumbDownIcon]]
             .map(([type, label, count, Icon]) => {
               const selected = comment.voteType === type
-              return <button key={type} className={(type === 'UP' ? 'voteUp' : 'voteDown') + (selected ? ' is-selected' : '')}
+              const pendingVote = busy['vote-' + comment.id]
+              return <ActionButton key={type} className={(type === 'UP' ? 'voteUp' : 'voteDown') + (selected ? ' is-selected' : '')}
                 aria-label={label + ', ' + count} aria-pressed={selected}
-                title={selected ? 'Remove ' + label.toLowerCase() : label} disabled={busy['vote-' + comment.id]}
+                title={selected ? 'Remove ' + label.toLowerCase() : label} disabled={Boolean(pendingVote)}
+                busy={pendingVote === type} busyLabel="Saving vote…"
                 type="button" onClick={() => vote(comment, id, type)}>
                 <Icon size={16} className={selected ? 'voteIconSelected' : ''} /><span>{count}</span>
-              </button>
+              </ActionButton>
             })}
         </div>
       </article>)}

@@ -136,7 +136,7 @@ export default function CitationReviewPanel({ token }) {
       {draft.reviewedAt && <p>Last reviewed {new Date(draft.reviewedAt).toLocaleString('en-PH')}</p>}
       {formError && <p role="alert">{formError}</p>}
       <div className="citationReviewActions">
-        <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save review'}</button>
+        <ActionButton type="submit" busy={saving} busyLabel="Saving…">Save review</ActionButton>
         <button type="button" disabled={saving} onClick={() => setDraft(null)}>Cancel</button>
         {formError && <button type="button" disabled={saving} onClick={() => { setDraft(null); changeList(); setRefresh(value => value + 1) }}>Reload records</button>}
       </div>
@@ -162,3 +162,4 @@ export default function CitationReviewPanel({ token }) {
     </div>}
   </section>
 }
+import ActionButton from '../ActionButton'

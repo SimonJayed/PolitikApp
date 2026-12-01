@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from "../components/Skeletons"
+import ActionButton from '../components/ActionButton'
 import { useEffect, useState } from 'react'
 import { useAuth } from './AuthContext'
 import './AuthPages.css'
@@ -315,9 +315,9 @@ export default function AuthPages({ initialMode = 'login', onBack }) {
             )}
 
             {state.error && <div className="authAlert error"><AlertTriangleIcon size={16} /><span>{state.error}</span></div>}
-            <button id="auth-submit-btn" className="authSubmitButton" type="submit" disabled={state.loading}>
-              {state.loading ? <LoadingSkeleton inline label={isLogin ? "Signing in" : "Creating account"} /> : isLogin ? 'Sign In' : 'Create Account'}
-            </button>
+            <ActionButton busy={state.loading} busyLabel={isLogin ? "Signing in" : "Creating account"} id="auth-submit-btn" className="authSubmitButton" type="submit" disabled={state.loading}>
+              {isLogin ? 'Sign In' : 'Create Account'}
+            </ActionButton>
             <p className="authFormFooter">{isLogin ? "Don't have an account?" : 'Already have an account?'}<button type="button" onClick={() => switchMode(isLogin ? 'register' : 'login')}>{isLogin ? 'Create one' : 'Sign in'}</button></p>
           </form>
         </div>

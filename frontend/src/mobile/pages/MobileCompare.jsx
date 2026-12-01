@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from "../../components/Skeletons"
+import ActionButton from '../../components/ActionButton'
 import { useState } from 'react'
 import { ScaleIcon, GitCompareIcon } from '../../components/icons/Lucide'
 import { formatJurisdiction, formatPosition } from '../../components/governance/positionConfig'
@@ -100,7 +100,7 @@ export function MobileCompare({
             </select>
           </div>
 
-          <button
+          <ActionButton busy={state.status === 'loading'} busyLabel="Loading Comparison"
             type="button"
             className="mobileCardAction"
             disabled={!canCompare || state.status === 'loading'}
@@ -112,8 +112,8 @@ export function MobileCompare({
               marginTop: '4px',
             }}
           >
-            {state.status === 'loading' ? <LoadingSkeleton inline label="Loading Comparison" /> : 'Compare Side-by-Side'}
-          </button>
+            Compare Side-by-Side
+          </ActionButton>
         </div>
       </div>
 

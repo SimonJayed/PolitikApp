@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from "./Skeletons"
+import ActionButton from './ActionButton'
 import { useEffect, useState } from 'react'
 import AdminAdjudicationTable from './moderation/AdminAdjudicationTable'
 import CitationReviewPanel from './moderation/CitationReviewPanel'
@@ -190,7 +190,7 @@ export default function ModerationPanel({ token, user }) {
               <h4 style={{ margin: 0, fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>
                 Your Metric Proposals & Dispute Requests
               </h4>
-              <button
+              <ActionButton busy={citizenLoading} busyLabel="Loading"
                 onClick={fetchCitizenHistory}
                 disabled={citizenLoading}
                 style={{
@@ -203,8 +203,8 @@ export default function ModerationPanel({ token, user }) {
                   color: '#475569',
                 }}
               >
-                {citizenLoading ? <LoadingSkeleton inline label="Loading" /> : <><RefreshCwIcon size={14} /> Refresh</>}
-              </button>
+                <><RefreshCwIcon size={14} /> Refresh</>
+              </ActionButton>
             </div>
 
             {citizenLoading ? (

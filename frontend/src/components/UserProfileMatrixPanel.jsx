@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from "./Skeletons"
+import ActionButton from './ActionButton'
 import { newsPath } from '../config/appRoutes'
 import { newsCacheFor } from '../api/readCache'
 import { updateNewsArticle } from '../features/news/newsArticleCache'
@@ -252,9 +252,9 @@ export default function UserProfileMatrixPanel({ token, user }) {
                   : items.map((item) => (
                     <ActivityCard key={item.id} kind="saved" title={item.headline || item.originalTitle} body={item.summary || 'Saved government update.'} date={item.publishedAt}>
                       <a href={newsPath(item.id)}>Read article</a>
-                      <button type="button" disabled={Boolean(savingId)} onClick={() => unsave(item.id)}>
-                        {savingId === item.id ? <LoadingSkeleton inline label="Removing" /> : 'Remove bookmark'}
-                      </button>
+                      <ActionButton busy={savingId === item.id} busyLabel="Removing" type="button" disabled={Boolean(savingId)} onClick={() => unsave(item.id)}>
+                        Remove bookmark
+                      </ActionButton>
                     </ActivityCard>
                   ))}
               </div>

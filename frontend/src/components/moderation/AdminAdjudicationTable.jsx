@@ -1,5 +1,5 @@
+import ActionButton from '../ActionButton'
 import BaseModal from '../BaseModal'
-import { LoadingSkeleton } from "../Skeletons"
 import { useState, useEffect } from 'react'
 import { AlertTriangleIcon, CircleCheckIcon, CircleXIcon, FileTextIcon, FolderIcon, RefreshCwIcon, ScaleIcon, SearchIcon } from '../icons/Lucide'
 import { PageSkeleton } from '../../pages/pageHelpers'
@@ -278,7 +278,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
           >
             <span>+</span> Direct Add Verified Metric
           </button>
-          <button
+          <ActionButton busy={loading} busyLabel="Refreshing"
             onClick={fetchQueue}
             disabled={loading}
             style={{
@@ -292,8 +292,8 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
               cursor: 'pointer',
             }}
           >
-            {loading ? <LoadingSkeleton inline label="Refreshing" /> : <><RefreshCwIcon size={14} /> Refresh Queue</>}
-          </button>
+            <><RefreshCwIcon size={14} /> Refresh Queue</>
+          </ActionButton>
         </div>
       </div>
 
@@ -774,7 +774,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                 >
                   Cancel
                 </button>
-                <button
+                <ActionButton busy={isSubmittingAdjudication} busyLabel="Processing Ruling"
                   type="submit"
                   disabled={isSubmittingAdjudication}
                   style={{
@@ -788,8 +788,8 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                     cursor: isSubmittingAdjudication ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  {isSubmittingAdjudication ? <LoadingSkeleton inline label="Processing Ruling" /> : 'Execute Adjudication Ruling'}
-                </button>
+                  Execute Adjudication Ruling
+                </ActionButton>
               </div>
             </form>
         </BaseModal>
@@ -948,13 +948,13 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                   >
                     Cancel
                   </button>
-                  <button
+                  <ActionButton busy={isCurating} busyLabel="Publishing metric"
                     type="submit"
                     disabled={isCurating}
                     style={{ padding: '8px 18px', borderRadius: '6px', border: 'none', background: '#0284c7', color: '#ffffff', fontSize: '13px', fontWeight: '600', cursor: isCurating ? 'not-allowed' : 'pointer' }}
                   >
-                    {isCurating ? <LoadingSkeleton inline label="Publishing metric" /> : 'Directly Publish Metric'}
-                  </button>
+                    Directly Publish Metric
+                  </ActionButton>
                 </div>
               </form>
             )}

@@ -74,6 +74,90 @@ class NewsPresentationTests {
     }
 
     @Test
+    void recoversPublisherParagraphsFromFlattenedSavedHtml() throws Exception {
+        var json = new ObjectMapper();
+        var news = mock(NewsService.class);
+        var client = mock(ApprovedSourceClient.class);
+        var originals = new OriginalArticleService(news, client, new SourceTextExtractor(), json);
+        var id = java.util.UUID.randomUUID();
+        var uri = URI.create("https://www.da.gov.ph/da-backs-hog-raisers-tariff-hike-bid-vows-immediate-relief/");
+        String text = "The DA is also pursuing a general safeguard measures investigation into rising pork imports that may result in a longer import ban. "
+                + "The push for tighter import controls comes as declining farmgate prices threaten the viability of backyard and commercial hog operations.";
+        String flat = "<p>" + text + "</p>";
+        var metadata = json.createObjectNode();
+        metadata.putObject("sourceMetadata").put("originalHtml", flat);
+        when(news.originalSnapshot(id)).thenReturn(new OriginalArticleService.StoredOriginal(
+                uri.toString(), "https://www.da.gov.ph", text, metadata.toString()));
+        String publisher = "<div class=content><div class=col-sm-8><article><p>" + text.replace(
+                "ban. The push", "ban.</p><p>The push") + "</p></article></div></div>";
+        when(client.get(any(), eq(uri))).thenReturn(
+                download("<article><p>Replaced by the publisher.</p><p>Different content.</p></article>", uri),
+                download(publisher, uri));
+
+        assertEquals(flat, originals.read(id).html());
+        // A stored article update invalidates the read cache for the old snapshot.
+        metadata.putObject("sourceMetadata").put("originalHtml", flat).put("author", "DA Press Office");
+        when(news.originalSnapshot(id)).thenReturn(new OriginalArticleService.StoredOriginal(
+                uri.toString(), "https://www.da.gov.ph", text, metadata.toString()));
+        var recovered = org.jsoup.Jsoup.parseBodyFragment(originals.read(id).html()).select("p");
+        assertEquals(2, recovered.size());
+        assertEquals(text, recovered.text());
+        assertEquals(2, org.jsoup.Jsoup.parseBodyFragment(originals.read(id).html()).select("p").size());
+        verify(client, times(2)).get(any(), eq(uri));
+    }
+
+    @Test
+    void scopesGazetteFormatToTheArticleAndKeepsHeadingAndListMarkup() throws Exception {
+        var uri = URI.create("https://officialgazette.gov.ph/2016/07/23/executive-order-no-02-s-2016/");
+        var page = download("""
+                <div class=entry-content>Related issuances</div>
+                <article><div class=entry-content>
+                <div>MALACAÑAN PALACE<br>MANILA</div>
+                <h2>EXECUTIVE ORDER NO. 02</h2>
+                <ol><li>Definition.</li><li>Coverage.</li></ol>
+                </div></article>
+                """, uri);
+        var result = new SourceTextExtractor().extract(page);
+        var body = org.jsoup.Jsoup.parseBodyFragment(result.originalHtml());
+        assertFalse(body.text().contains("Related issuances"));
+        assertEquals(1, body.select("p > br").size());
+        assertEquals(1, body.select("h2").size());
+        assertEquals(2, body.select("ol > li").size());
+    }
+
+    @Test
+    void restoresAnOfficialGazetteProclamationOnlyWhenItsArchiveIdentityMatches() throws Exception {
+        var client = mock(ApprovedSourceClient.class);
+        var archive = new GazetteProclamationArchive(client);
+        var gazette = URI.create("https://www.officialgazette.gov.ph/2026/10/19/proclamation-no-1485-s-2026/");
+        var index = URI.create("https://elibrary.judiciary.gov.ph/thebookshelf/docmonth/Oct/2026/7");
+        var archived = URI.create("https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/7/104210");
+        String description = "DECLARING TUESDAY, 10 NOVEMBER 2026, A SPECIAL (NON-WORKING) DAY IN THE "
+                + "MUNICIPALITY OF DINAS, PROVINCE OF ZAMBOANGA DEL SUR";
+        when(client.get(any(), eq(index))).thenReturn(download(
+                "<a href='" + archived + "'><strong>PROCLAMATION NO. 1485</strong></a>", index));
+        when(client.get(any(), eq(archived))).thenReturn(download("""
+                <div id=left><div class=single_content>
+                <a href='/thebookshelf/showdocsfriendly/7/104210'>View printer friendly version</a>
+                <center><h2>[ PROCLAMATION NO. 1485, October 19, 2026 ]</h2><h3>%s</h3></center>
+                <p><strong>WHEREAS,</strong> on 10 November 2026, Tuesday, the Municipality of Dinas will mark the celebration of its founding anniversary;</p>
+                </div></div>
+                """.formatted(description.replace("DINAS,", "DINAS,.")), archived));
+
+        var view = archive.find(gazette, description);
+        assertNotNull(view);
+        assertEquals(archived.toString(), view.archiveUrl());
+        assertTrue(view.html().contains("<p><strong>WHEREAS,"));
+        assertFalse(view.html().contains("printer friendly"));
+        assertNull(archive.find(gazette, description.replace("DINAS", "ANGELES")));
+        assertNull(archive.find(URI.create(gazette.toString().replace("/19/", "/18/")), description));
+    }
+
+    private ApprovedSourceClient.Download download(String html, URI uri) {
+        return new ApprovedSourceClient.Download(html.getBytes(StandardCharsets.UTF_8), "text/html", uri);
+    }
+
+    @Test
     void sourceMetadataSurvivesAiExtractionReplacementAndFailure() throws Exception {
         var json = new ObjectMapper();
         var article = new NewsArticle();
