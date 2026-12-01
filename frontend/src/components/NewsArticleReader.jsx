@@ -55,6 +55,7 @@ export default function NewsArticleReader({
   function navigate(event, showOriginal) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
+    if (showOriginal && originalLayout && !originalLayout.html) setOriginalLayout(null)
     onChangeView(showOriginal)
   }
 

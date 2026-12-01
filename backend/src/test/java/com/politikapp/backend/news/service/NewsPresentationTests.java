@@ -128,7 +128,7 @@ class NewsPresentationTests {
     @Test
     void restoresAnOfficialGazetteProclamationOnlyWhenItsArchiveIdentityMatches() throws Exception {
         var client = mock(ApprovedSourceClient.class);
-        var archive = new GazetteProclamationArchive(client);
+        var archive = new GazetteIssuanceArchive(client);
         var gazette = URI.create("https://www.officialgazette.gov.ph/2026/10/19/proclamation-no-1485-s-2026/");
         var index = URI.create("https://elibrary.judiciary.gov.ph/thebookshelf/docmonth/Oct/2026/7");
         var archived = URI.create("https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/7/104210");

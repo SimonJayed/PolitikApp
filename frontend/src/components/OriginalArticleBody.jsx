@@ -34,11 +34,14 @@ export default function OriginalArticleBody({ html, text, sourceAvailable, archi
   }, [html])
   const paragraphs = text?.split(/\r?\n[^\S\r\n]*\r?\n/).filter(paragraph => paragraph.trim()) || []
   const archiveLink = safeNewsUrl(archiveUrl)
+  const archiveHost = archiveLink && new URL(archiveLink).hostname
+  const archiveName = archiveHost === 'elibrary.judiciary.gov.ph' ? 'Supreme Court E-Library'
+    : archiveHost === 'lawphil.net' ? 'The Lawphil Project' : archiveHost
 
   return (
     <>
       {body && archiveLink && <p className="readerOriginalNote">
-        Official archival copy from the <a href={archiveLink} target="_blank" rel="noopener noreferrer">Supreme Court E-Library</a>.
+        Verified document copy via <a href={archiveLink} target="_blank" rel="noopener noreferrer">{archiveName}</a>.
       </p>}
       {body ? <div className="readerPublisherMarkup">{body}</div> : (paragraphs.length ? <>
         {paragraphs.length === 1 && <p className="readerOriginalNote">
