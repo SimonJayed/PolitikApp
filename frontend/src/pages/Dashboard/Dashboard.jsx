@@ -16,6 +16,7 @@ import {
   ShieldCheckIcon,
   ThumbDownIcon,
   ThumbUpIcon,
+  XIcon,
 } from '../../components/icons/Lucide'
 import './Dashboard.css'
 import ActionToast from '../../components/ActionToast'
@@ -35,15 +36,19 @@ const SUMMARY_URL = `${API_BASE_URL}/api/news/summary`
 const loadSummary = () => fetchReadWithRetry(SUMMARY_URL).then(readApiResponse).then(data => ({ data }))
 
 
-const feedDefaults = { category: 'All', sort: 'newest', q: '', page: 0 }
+const feedDefaults = { category: 'All', sort: null, q: '', page: 0 }
+const dateSorts = [['newest', 'Newest'], ['oldest', 'Oldest']]
+const searchSorts = [['relevance', 'Relevance'], ...dateSorts]
+const normalizeQuery = value => value.trim().replace(/\s+/g, ' ')
 
 function readFeedFilters() {
   const params = new URLSearchParams(window.location.search)
   const page = Number(params.get('page'))
+  const sort = params.get('sort')
   return {
     category: categories.includes(params.get('category')) ? params.get('category') : feedDefaults.category,
-    sort: params.get('sort') === 'oldest' ? 'oldest' : feedDefaults.sort,
-    q: params.get('q') || '',
+    sort: sort === 'oldest' || sort === 'newest' ? sort : feedDefaults.sort,
+    q: normalizeQuery(params.get('q') || ''),
     page: Number.isSafeInteger(page) && page >= 0 && page < 100000 ? page : 0,
   }
 }
@@ -67,9 +72,11 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
   const { token } = useAuth()
   const initialFilters = useMemo(readFeedFilters, [])
   const [activeCategory, setActiveCategory] = useState(initialFilters.category)
-  const [sort, setSort] = useState(initialFilters.sort)
+  const [sortChoice, setSortChoice] = useState(initialFilters.sort)
   const [queryInput, setQueryInput] = useState(initialFilters.q)
   const [query, setQuery] = useState(initialFilters.q)
+  const sort = sortChoice ?? (query ? 'relevance' : 'newest')
+  const pendingQuery = normalizeQuery(queryInput)
   const [page, setPage] = useState(initialFilters.page)
   const [commentsByPost, setCommentsByPost] = useState({})
   const [openComments, setOpenComments] = useState({})
@@ -85,7 +92,7 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
   const [expanded, setExpanded] = useState({})
   const [reloadKey, setReloadKey] = useState(0)
   const feedTopRef = useRef(null)
-  const queryRef = useRef(initialFilters.q)
+  const searchInputRef = useRef(null)
   const [commentNow, setCommentNow] = useState(Date.now)
   useEffect(() => {
     const interval = setInterval(() => setCommentNow(Date.now()), 60000)
@@ -135,11 +142,10 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
   useEffect(() => {
     function restore() {
       const filters = readFeedFilters()
-      queryRef.current = filters.q
       setQuery(filters.q)
       setQueryInput(filters.q)
       setActiveCategory(filters.category)
-      setSort(filters.sort)
+      setSortChoice(filters.sort)
       setPage(filters.page)
     }
     window.addEventListener('popstate', restore)
@@ -149,21 +155,31 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
 
   // Debounced search: avoids a request on every keystroke
   useEffect(() => {
+    if (articleId || pendingQuery === query) return
     const timer = setTimeout(() => {
-      const next = queryInput.trim()
-      if (next !== queryRef.current) {
-        queryRef.current = next
-        setQuery(next)
-        setPage(0)
-      }
+      setQuery(pendingQuery)
+      setPage(0)
+      updateFeedLocation({ q: pendingQuery, page: 0 })
     }, 350)
     return () => clearTimeout(timer)
-  }, [queryInput])
+  }, [articleId, pendingQuery, query])
 
   const changeCategory = (category) => { setActiveCategory(category); setPage(0); updateFeedLocation({ category, page: 0 }) }
-  const changeSort = (value) => { setSort(value); setPage(0); updateFeedLocation({ sort: value, page: 0 }) }
-  const resetSearch = () => { queryRef.current = ''; setQueryInput(''); setQuery(''); setPage(0); updateFeedLocation({ q: '', page: 0 }) }
-  const clearFilters = () => { resetSearch(); setActiveCategory('All'); setSort('newest'); updateFeedLocation({ category: 'All', sort: 'newest' }) }
+  const changeSort = (value) => {
+    const choice = value === 'relevance' || (!query && value === 'newest') ? null : value
+    setSortChoice(choice)
+    setPage(0)
+    updateFeedLocation({ sort: choice, page: 0 })
+  }
+  const resetSearch = () => {
+    setQueryInput('')
+    setQuery('')
+    setPage(0)
+    if (sortChoice === 'newest') setSortChoice(null)
+    updateFeedLocation({ q: '', sort: sortChoice === 'oldest' ? 'oldest' : null, page: 0 })
+  }
+  const clearSearch = () => { resetSearch(); searchInputRef.current?.focus() }
+  const clearFilters = () => { resetSearch(); setActiveCategory('All'); setSortChoice(null); updateFeedLocation({ category: 'All', sort: null }) }
   const goToPage = useCallback((next) => {
     setPage(next)
     updateFeedLocation({ page: next })
@@ -409,19 +425,29 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
             <h1>Government News</h1>
             <p>Verified public feed</p>
           </div>
-          <label className="feedSearch">
-            <SearchIcon size={16} />
+          <div className="feedSearch" role="search" aria-label="Official updates">
+            <label htmlFor="official-updates-query">
+              <SearchIcon size={16} aria-hidden="true" />
+            </label>
             <input
+              id="official-updates-query"
+              ref={searchInputRef}
               type="search"
               aria-label="Search official updates"
+              maxLength={512}
               value={queryInput}
               onChange={(event) => setQueryInput(event.target.value)}
+              onKeyDown={event => {
+                if (event.key !== 'Escape' || !queryInput) return
+                event.preventDefault()
+                clearSearch()
+              }}
               placeholder="Search official updates"
             />
-            {queryInput && (
-              <button className="searchClear" type="button" aria-label="Clear search" onClick={resetSearch}>×</button>
-            )}
-          </label>
+            <button className="searchClear" type="button" aria-label="Clear search" disabled={!queryInput} onClick={clearSearch}>
+              <XIcon size={15} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="dashStats" aria-label="At a glance">
@@ -463,7 +489,7 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
               ))}
             </div>
             <div className="sortToggle" role="group" aria-label="Sort news">
-              {[['newest', 'Newest'], ['oldest', 'Oldest']].map(([value, label]) => (
+              {(query ? searchSorts : dateSorts).map(([value, label]) => (
                 <button
                   className={sort === value ? 'active' : ''}
                   key={value}
@@ -488,7 +514,10 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
             </p>
           )}
 
-          {feed.status === 'loading' && <div role="status" aria-label="Loading news articles"><FeedSkeleton /></div>}
+          {feed.status === 'loading' && <div role="status" aria-label={query ? 'Searching official updates' : 'Loading news articles'}>
+            {query && <p className="feedResultMeta" aria-hidden="true">Searching official updates…</p>}
+            <FeedSkeleton />
+          </div>}
 
           {feed.status === 'success' && feed.message && <div className="feedNotice" role="status">
             <span>Showing previously loaded articles. Updates are temporarily unavailable.</span>
@@ -496,18 +525,18 @@ export default function Dashboard({ articleId, original, onOpenArticle, onAuthPr
           </div>}
           {feed.status === 'error' && (
             <div className="feedNotice error" role="alert">
-              <strong>We couldn’t load the feed.</strong>
-              <span>Unable to load news articles. Please try again.</span>
+              <strong>{query ? 'We couldn’t load search results.' : 'We couldn’t load the feed.'}</strong>
+              <span>{feed.message || 'Please try again.'}</span>
               <button type="button" onClick={() => setReloadKey((key) => key + 1)}>Try again</button>
             </div>
           )}
 
           {feed.status === 'success' && feed.items.length === 0 && (
-            <div className="feedNotice">
+            <div className="feedNotice" role="status">
               <FileTextIcon size={28} />
               {filtersActive ? (
                 <>
-                  <strong>No updates match these filters.</strong>
+                  <strong>{query ? `No updates match “${query}”.` : 'No updates match these filters.'}</strong>
                   <span>Try a different keyword or category.</span>
                   <button type="button" onClick={clearFilters}>Clear filters</button>
                 </>

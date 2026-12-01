@@ -18,11 +18,16 @@ import com.politikapp.backend.news.repository.NewsArticleRepository;
 import com.politikapp.backend.news.repository.NewsCommentRepository;
 import com.politikapp.backend.news.repository.SavedPostRepository;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.Set;
-import jakarta.persistence.criteria.Expression;
+import java.util.stream.Collectors;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -31,6 +36,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class NewsService {
+    @PersistenceContext
+    private EntityManager entityManager;
+
     private final NewsArticleRepository articleRepository;
     private final NewsCommentRepository commentRepository;
     private final CommentVoteRepository voteRepository;
@@ -61,12 +69,52 @@ public class NewsService {
 
     @Transactional(readOnly = true)
     public Page<NewsArticleResponse> published(String category, String query, Pageable pageable, UUID userId, boolean includeOriginal) {
+        return published(category, query, pageable, userId, includeOriginal, false);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<NewsArticleResponse> published(String category, String query, Pageable pageable, UUID userId,
+            boolean includeOriginal, boolean relevance) {
         String normalizedCategory = category == null || category.equalsIgnoreCase("All") || category.equalsIgnoreCase("Latest") || category.isBlank() ? null : category;
-        String normalizedQuery = query == null || query.isBlank() ? null : query.trim();
-        var articles = articleRepository.findAll(publishedSpec(normalizedCategory, normalizedQuery), pageable);
+        String normalizedQuery = query == null ? "" : query.replaceAll("(?U)\\s+", " ").strip();
+        if (normalizedQuery.length() > 512) throw new HttpResponseException(400, "Search terms must be 512 characters or fewer.");
+        var visible = publishedSpec(normalizedCategory);
+        var articles = normalizedQuery.isEmpty() ? articleRepository.findAll(visible, pageable)
+                : searchPage(visible, new NewsSearch(normalizedQuery), pageable, relevance);
         var savedIds = userId == null || articles.isEmpty() ? Set.<UUID>of()
                 : savedPostRepository.findSavedArticleIds(userId, articles.getContent().stream().map(NewsArticle::getId).toList());
         return mapper.toArticlePage(articles, savedIds, false, includeOriginal);
+    }
+
+    private Page<NewsArticle> searchPage(Specification<NewsArticle> visible, NewsSearch search, Pageable page, boolean relevance) {
+        var builder = entityManager.getCriteriaBuilder();
+        var query = builder.createQuery(NewsSearch.Document.class);
+        var article = query.from(NewsArticle.class);
+        query.select(builder.construct(NewsSearch.Document.class, article.get("id"), article.get("publishedAt"),
+                article.get("suggestedTitle"), article.get("originalTitle"), article.get("aiSummary"),
+                article.get("originalContent"), article.get("source").get("name")));
+        query.where(visible.toPredicate(article, query, builder));
+        // Stream search text for the whole eligible feed, then load entities only for the requested page.
+        var matches = new ArrayList<NewsSearch.Match>();
+        try (var documents = entityManager.createQuery(query).setHint("org.hibernate.fetchSize", 64).getResultStream()) {
+            documents.forEach(document -> {
+                int score = search.score(document);
+                if (score > 0) matches.add(new NewsSearch.Match(document.id(), document.publishedAt(), score));
+            });
+        }
+        var date = page.getSort().getOrderFor("publishedAt");
+        Comparator<NewsSearch.Match> chronological = Comparator.comparing(NewsSearch.Match::publishedAt)
+                .thenComparing(match -> match.id().toString());
+        if (date == null || date.isDescending()) chronological = chronological.reversed();
+        matches.sort(relevance ? Comparator.comparingInt(NewsSearch.Match::score).reversed().thenComparing(chronological) : chronological);
+
+        int start = page.isPaged() ? (int) Math.min(page.getOffset(), matches.size()) : 0;
+        int end = page.isPaged() ? start + Math.min(page.getPageSize(), matches.size() - start) : matches.size();
+        var ids = matches.subList(start, end).stream().map(NewsSearch.Match::id).toList();
+        if (ids.isEmpty()) return new PageImpl<>(List.of(), page, matches.size());
+        var rows = articleRepository.findAll(visible.and((root, selection, criteria) -> root.get("id").in(ids)), Pageable.unpaged())
+                .stream().collect(Collectors.toMap(NewsArticle::getId, row -> row));
+        return new PageImpl<>(ids.stream().filter(rows::containsKey).map(rows::get).toList(), page, matches.size());
     }
 
     @Transactional(readOnly = true)
@@ -184,8 +232,8 @@ public class NewsService {
 
     @Transactional(readOnly = true)
     public DashboardSummaryResponse summary(Instant fourteenDaysAgo, Instant weekStart) {
-            long records = articleRepository.count(publishedSpec("Legislation", null))
-                    + articleRepository.count(publishedSpec("Audit Reports", null));
+            long records = articleRepository.count(publishedSpec("Legislation"))
+                    + articleRepository.count(publishedSpec("Audit Reports"));
             return new DashboardSummaryResponse(
                     records,
                     articleRepository.countPublishedSince("PUBLISHED", fourteenDaysAgo),
@@ -222,7 +270,7 @@ public class NewsService {
         return content.strip(); // React renders comments as text, never HTML.
     }
 
-    private Specification<NewsArticle> publishedSpec(String category, String query) {
+    private Specification<NewsArticle> publishedSpec(String category) {
         return (root, criteriaQuery, builder) -> {
             var predicate = builder.equal(root.get("status"), "PUBLISHED");
             predicate = builder.and(predicate, builder.isNotNull(root.get("reviewedBy")),
@@ -231,13 +279,6 @@ public class NewsService {
                 String topic = categories().stream().filter(value -> value.equalsIgnoreCase(category.trim()))
                         .findFirst().orElse(category.trim());
                 predicate = builder.and(predicate, builder.equal(root.get("automaticTopic"), topic));
-            }
-            if (query != null) {
-                String like = "%" + query.toLowerCase(java.util.Locale.ROOT)
-                        .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-                Expression<String> headline = builder.lower(builder.coalesce(root.get("suggestedTitle"), root.get("originalTitle")));
-                Expression<String> body = builder.lower(builder.coalesce(root.get("aiSummary"), root.get("originalContent")));
-                predicate = builder.and(predicate, builder.or(builder.like(headline, like, '\\'), builder.like(body, like, '\\')));
             }
             return predicate;
         };

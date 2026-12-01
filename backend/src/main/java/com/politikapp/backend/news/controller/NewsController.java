@@ -49,12 +49,13 @@ public class NewsController {
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(defaultValue = "newest") String sort,
+            @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "full") String view,
             @AuthenticationPrincipal AuthPrincipal principal
     ) {
         Sort.Direction direction = "oldest".equalsIgnoreCase(sort) ? Sort.Direction.ASC : Sort.Direction.DESC;
-        return newsService.published(category, q, PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 50)), Sort.by(direction, "publishedAt", "id")), userId(principal), !"feed".equals(view));
+        boolean relevance = sort == null || sort.isBlank() || "relevance".equalsIgnoreCase(sort);
+        return newsService.published(category, q, PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 50)), Sort.by(direction, "publishedAt", "id")), userId(principal), !"feed".equals(view), relevance);
     }
 
     @GetMapping("/news/{id}")
