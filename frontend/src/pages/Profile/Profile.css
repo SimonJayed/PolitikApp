@@ -11,20 +11,18 @@
   --p-line-soft: color-mix(in srgb, var(--ph-blue) 8%, var(--ph-white));
   --p-text: var(--ph-blue);
   --p-text-2: color-mix(in srgb, var(--ph-blue) 78%, var(--ph-white));
-  --p-muted: color-mix(in srgb, var(--ph-blue) 55%, var(--ph-white));
+  --p-muted: color-mix(in srgb, var(--ph-blue) 66%, var(--ph-white));
   --p-gold-soft: color-mix(in srgb, var(--ph-gold) 14%, var(--ph-white));
   --p-gold-text: color-mix(in srgb, var(--ph-gold) 62%, var(--ph-blue));
   --p-red-soft: color-mix(in srgb, var(--ph-red) 7%, var(--ph-white));
   --p-red-line: color-mix(in srgb, var(--ph-red) 28%, var(--ph-white));
-  --p-radius-lg: 18px;
+  --p-radius-lg: 16px;
   --p-radius-md: 12px;
   --p-shadow-sm: 0 1px 2px rgba(10, 29, 66, 0.05), 0 4px 14px rgba(10, 29, 66, 0.04);
   --p-shadow-md: 0 2px 4px rgba(10, 29, 66, 0.05), 0 12px 32px rgba(10, 29, 66, 0.09);
 }
 
-:root:has(.profilePage) {
-  scrollbar-gutter: stable;
-}
+html:has(.profilePage) { scrollbar-gutter: stable; }
 
 .profilePage {
   --p-gap: clamp(14px, 2vw, 24px);
@@ -33,7 +31,7 @@
   gap: var(--p-gap);
   width: min(1240px, 100%);
   margin: 0 auto;
-  padding: 20px clamp(16px, 3vw, 44px) 88px;
+  padding: 20px clamp(12px, 3vw, 40px) 64px;
   color: var(--p-text);
 }
 
@@ -55,19 +53,24 @@
 }
 
 /* ---------- Hero ---------- */
+.profilePage .prMasthead {
+  min-width: 0;
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-radius-lg);
+  background: var(--p-surface);
+}
+
 .prHero {
   position: relative;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 16px 28px;
-  overflow: hidden;
-  padding: clamp(18px, 3vw, 34px);
-  border-radius: var(--p-radius-lg);
-  background: linear-gradient(115deg, var(--ph-blue), var(--ph-blue-mid));
-  color: var(--ph-white);
-  box-shadow: var(--p-shadow-sm);
+  gap: 16px 24px;
+  padding: var(--p-padding);
+  border-radius: var(--p-radius-lg) var(--p-radius-lg) 0 0;
+  background: var(--p-inset);
+  color: var(--p-text);
 }
 
 .prHeroMain {
@@ -83,11 +86,11 @@
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: clamp(56px, 8vw, 96px);
+  width: clamp(64px, 10vw, 108px);
   aspect-ratio: 1;
-  border: 2px solid color-mix(in srgb, var(--ph-gold-light) 68%, transparent);
-  border-radius: var(--p-radius-lg);
-  background: color-mix(in srgb, var(--ph-white) 12%, transparent);
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-radius-md);
+  background: var(--ph-blue);
   color: var(--ph-white);
   font: 800 clamp(1.5rem, 3vw, 2.2rem)/1 var(--display);
   letter-spacing: 0.02em;
@@ -100,7 +103,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
+  object-position: center 30%;
 }
 
 .prAvatar > span {
@@ -115,19 +118,17 @@
   min-width: 0;
 }
 
-.prPositionPill {
-  display: inline-flex;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--ph-gold-light);
-  color: var(--ph-blue);
-  font: 800 11px/1 var(--display);
+.profilePage .prOffice {
+  margin: 0;
+  color: var(--ph-blue-mid);
+  font: 700 1rem/1.4 var(--sans);
+  overflow-wrap: anywhere;
 }
 
 .prIdentity h1 {
   margin: 0;
-  color: var(--ph-white);
-  font: 800 clamp(1.7rem, 3.6vw, 2.6rem)/1.08 var(--display);
+  color: var(--p-text);
+  font: 800 2.25rem/1.12 var(--display);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
@@ -136,33 +137,23 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 16px;
   margin: 0;
-  color: var(--ph-white);
-  font: 600 13px/1.45 var(--sans);
+  color: var(--p-muted);
+  font: 600 .875rem/1.45 var(--sans);
 }
 
 .prIdentityMeta > span {
-  padding: 3px 9px;
-  border: 1px solid rgb(255 255 255 / 20%);
-  border-radius: var(--radius-full);
-  background: rgb(255 255 255 / 8%);
   overflow-wrap: anywhere;
-}
-
-.prTerm {
-  margin: 0;
-  color: rgb(255 255 255 / 80%);
-  font: 500 13px/1.4 var(--sans);
 }
 
 .prNotice {
   margin: 2px 0 0;
   padding: 7px 12px;
   border: 1px solid color-mix(in srgb, var(--ph-gold-light) 55%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ph-gold) 22%, transparent);
-  color: var(--ph-white);
+  border-radius: var(--radius-sm);
+  background: var(--p-gold-soft);
+  color: var(--p-text);
   font: 700 12px/1.3 var(--sans);
 }
 
@@ -180,13 +171,13 @@
   justify-content: center;
   gap: 8px;
   width: auto;
-  min-height: 0;
+  min-height: 40px;
   height: auto;
-  padding: 11px 17px;
+  padding: 8px 13px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   box-shadow: none;
-  font: 800 13px/1 var(--display);
+  font: 700 .8125rem/1.35 var(--sans);
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
@@ -286,8 +277,6 @@
 }
 
 .prAside {
-  position: sticky;
-  top: 96px;
   display: grid;
   gap: 16px;
 }
@@ -305,7 +294,6 @@
   border: 1px solid var(--p-line);
   border-radius: var(--p-radius-lg);
   background: var(--p-surface);
-  box-shadow: var(--p-shadow-sm);
 }
 
 .prCardHead {
@@ -358,57 +346,8 @@
   white-space: pre-line;
 }
 
-.prScoreBody {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: 12px 20px;
-  padding: 14px;
-  border: 1px solid var(--info-border);
-  border-radius: var(--p-radius-md);
-  background: var(--info-soft);
-}
-
-.prScoreReadout p { margin: 0; }
-
-.prScoreReadout {
-  display: grid;
-  gap: 4px;
-  color: var(--p-text-2);
-  font: 650 .8125rem/1.35 var(--sans);
-}
-
-.prScoreValue {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
-}
-
-.prScoreValue strong {
-  color: var(--p-text);
-  font: 800 clamp(1.75rem, 4vw, 2.5rem)/1 var(--display);
-  font-variant-numeric: tabular-nums;
-}
-
-.prPanelLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  color: var(--ph-blue-light);
-  font: 700 .875rem/1.4 var(--sans);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.prPanelLink:hover { color: var(--ph-blue); }
-.prPanelLink svg { flex: none; }
-
 .profilePage .prEmptyState {
   padding: 14px 16px;
-  border: 1px dashed var(--p-line);
   border-radius: var(--p-radius-md);
   background: var(--p-inset);
 }
@@ -886,8 +825,11 @@
 }
 
 .profilePage .csCongressGroup .csRecord {
-  border-inline-start-width: 3px;
-  padding: clamp(12px, 2vw, 20px);
+  gap: 5px;
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--p-line);
+  border-radius: 0;
   box-shadow: none;
 }
 
@@ -896,15 +838,6 @@
   box-shadow: var(--p-shadow-md);
 }
 
-.profilePage .csCongressGroup .csRecord:hover {
-  border-inline-start-color: var(--ph-blue-light);
-  box-shadow: none;
-}
-
-.profilePage .csCongressGroup .csRecord:focus-within {
-  border-color: var(--info-border);
-  border-inline-start-color: var(--ph-blue-light);
-}
 .csRecord.selected {
   border-color: var(--ph-blue-light);
   border-left-color: var(--ph-gold);
@@ -937,34 +870,52 @@
 }
 
 .profilePage .csCongressGroup .csStatusBlock {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--p-inset);
+  display: grid;
+  gap: 4px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
 }
 
-.profilePage .csCongressGroup .csStatusBlock > .csMeta:first-of-type {
+.profilePage .csCongressGroup .csStatusLine > .csMeta:first-of-type {
   color: var(--p-text);
   font-size: 13px;
 }
 
+.profilePage .csStatusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
 .csMembershipSummary { display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; background: var(--p-inset); }
-.csCongressFilter { max-width: 280px; }
-.csCongressGroup { display: grid; min-width: 0; gap: 12px; }
+.csCongressGroup { display: grid; min-width: 0; gap: 8px; }
+.profilePage .csCongressGroup .csList { gap: 0; }
 .csTimeline li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .csStatusBlock .csMeta { overflow-wrap: anywhere; }
 .accountabilityList { display: grid; min-width: 0; gap: 14px; }
 .accountabilityCard { display: grid; min-width: 0; gap: 10px; padding: 16px; border: 1px solid var(--p-line); border-radius: 12px; background: var(--p-surface); }
 .profilePage .accountabilityList,
 .profilePage .accomplishmentsSection > .accomplishmentList {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
 }
 
 .profilePage .accountabilityCard {
   align-content: start;
-  background: var(--bg-inset);
+  gap: 6px;
+  padding: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--p-line);
+  border-radius: 0;
+  background: none;
 }
 
-.profilePage .accountabilityCard:focus-within { border-color: var(--ph-blue-light); }
+.profilePage .accountabilityAudit .prBadge {
+  background: var(--info-soft);
+  color: var(--ph-blue-light);
+}
 .accountabilityCard h3, .accountabilityCard p { margin: 0; }
 .accountabilityCard h3 { font: 750 16px/1.5 var(--display); overflow-wrap: anywhere; }
 .accountabilityLabels { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
@@ -1350,13 +1301,17 @@
 .profilePage .accomplishmentsSection > .accomplishmentList { margin: 0; }
 .profilePage .accomplishmentsSection > .accomplishmentList > li {
   display: flex;
-  background: var(--bg-inset);
+  padding: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--p-line);
+  border-radius: 0;
+  background: none;
 }
 
 .profilePage .accomplishmentList article {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -1380,7 +1335,7 @@
   text-underline-offset: 3px;
 }
 
-.profilePage .accomplishmentList article a { margin-top: auto; padding-block: 8px 4px; }
+.profilePage .accomplishmentList article a { padding-block: 4px; }
 .profilePage :is(.accountabilityCard, .accomplishmentList article) a:hover { color: var(--ph-blue); }
 
 /* ---------- Motion ---------- */
@@ -1407,7 +1362,6 @@
 
 @media (max-width: 640px) {
   .prHeroMain {
-    flex-direction: column;
     align-items: flex-start;
   }
 
@@ -1424,12 +1378,9 @@
 .profilePage .prTabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  padding: 5px;
-  border: 1px solid var(--p-line);
-  border-radius: var(--p-radius-lg);
-  background: var(--p-surface);
-  box-shadow: var(--shadow-xs);
+  gap: 2px;
+  padding: 0 var(--p-padding);
+  border-top: 1px solid var(--p-line);
 }
 
 .profilePage .prTabs a {
@@ -1440,8 +1391,8 @@
   min-width: 0;
   min-height: 48px;
   padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--p-radius-md);
+  border-bottom: 3px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   color: var(--p-text-2);
   font: 700 .875rem/1.35 var(--sans);
   text-decoration: none;
@@ -1457,14 +1408,15 @@
 }
 
 .profilePage .prTabs a[aria-current="page"] {
-  border-color: var(--info-border);
+  border-bottom-color: var(--ph-blue-light);
   background: var(--info-soft);
   color: var(--p-text);
 }
 
 @media (max-width: 720px) {
-  .profilePage .prTabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profilePage .prTabs { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 8px; }
   .profilePage .prTabs a { justify-content: flex-start; padding-inline: 8px; font-size: .8125rem; }
+  .profilePage .prIdentity h1 { font-size: 1.625rem; }
 }
 
 @media (max-width: 360px) {
@@ -1498,18 +1450,11 @@
   border: 0;
 }
 
-.prIndicators .kpi-position-group-label > span:first-child {
-  padding: 4px 9px;
-  border-radius: var(--radius-full);
-  background: var(--info-soft);
-  letter-spacing: .02em;
+.prIndicators .kpi-position-group-label > span {
+  color: var(--p-muted);
+  font: 600 .8125rem/1.4 var(--sans);
+  letter-spacing: normal;
   text-transform: none;
-}
-
-.prIndicators .kpi-position-group-sublabel {
-  margin: 0;
-  color: var(--p-text);
-  font: 800 1rem/1.3 var(--display);
 }
 
 .prIndicators .kpiCard {
@@ -1519,28 +1464,26 @@
   --indicator-pillar: var(--text-secondary);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   padding: clamp(10px, 2cqi, 16px);
   border: 1px solid var(--line-soft);
-  border-block-start: 2px solid var(--indicator-accent);
+  border-radius: var(--p-radius-md);
   background: var(--indicator-surface);
-  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+  box-shadow: none;
 }
 
 .prIndicators .kpiCard::after { content: none; }
 
-.prIndicators .kpiCard:is(:hover, :focus-within) {
-  border-color: var(--indicator-accent);
-  box-shadow: var(--shadow-xs);
+.prIndicators .kpiCard:hover {
+  box-shadow: none;
   transform: none;
 }
 
+.prIndicators .kpiCard:focus-within { border-color: var(--indicator-accent); }
+
 .prIndicators [data-indicator="wgiCompositeScore"] {
-  --indicator-accent: var(--ph-blue-light);
-  --indicator-surface: var(--ph-blue);
-  --indicator-ink: var(--ph-white);
-  --indicator-pillar: color-mix(in srgb, var(--ph-white) 83%, var(--ph-blue));
+  --indicator-surface: var(--p-inset);
 }
 
 .prIndicators [data-indicator="coaAuditDiscrepancies"] {
@@ -1549,34 +1492,24 @@
   --indicator-ink: var(--ph-blue-light);
 }
 
-.prIndicators [data-indicator="trackedBudgetAllocated"] {
-  --indicator-accent: var(--ph-gold);
-  --indicator-surface: color-mix(in srgb, var(--ph-gold) 7%, var(--bg-surface));
-}
-
-.prIndicators [data-indicator="legislativeEfficiencyRatio"] { --indicator-surface: var(--bg-inset); }
-
 .prIndicators .kpiIndicatorTop {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 36px;
 }
 
 .prIndicators .kpiIndicatorIcon {
   display: grid;
-  place-items: center;
-  flex: 0 0 36px;
-  height: 36px;
-  border-radius: var(--radius-sm);
+  place-items: center start;
   color: var(--indicator-ink);
-  background: color-mix(in srgb, currentColor 9%, transparent);
 }
 
 .profilePage .prIndicators .kpiIndicatorTop > button.kpiIndicatorHelp {
   display: grid;
   place-items: center;
-  flex: 0 0 44px;
-  min-height: 44px;
+  flex: 0 0 36px;
+  min-height: 36px;
   margin-inline-end: -6px;
   padding: 0;
   border: 0;
@@ -1605,11 +1538,17 @@
 
 .prIndicators .kpiCard strong {
   color: var(--indicator-ink);
-  font-size: clamp(1.25rem, 3.4cqi, 2rem);
+  font-size: 1.625rem;
   font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.prIndicators [data-indicator="trackedBudgetAllocated"] strong { font-size: clamp(1.125rem, 2.7cqi, 1.55rem); }
+.prIndicators .kpiCard .metricCurrency { font-size: 1.375rem; }
+.prIndicators .kpiCard strong[data-unavailable] {
+  color: var(--p-muted);
+  font: 600 .875rem/1.4 var(--sans);
+}
 
 .prIndicators .kpi-wgi-pillar {
   margin-top: auto;
@@ -1619,8 +1558,6 @@
   line-height: 1.45;
 }
 
-.prIndicators .kpiGrid:has(> .kpiCard:nth-of-type(5):last-child) [data-indicator="wgiCompositeScore"] { grid-column: 1 / -1; }
-
 @container (max-width: 16rem) {
   .prIndicators .kpiGrid { grid-template-columns: minmax(0, 1fr); }
   .prIndicators .kpiCard .ty-label { min-block-size: 0; }
@@ -1628,16 +1565,10 @@
 
 @container (min-width: 39rem) {
   .prIndicators .kpiGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .prIndicators .kpiGrid:has(> .kpiCard:is(:nth-of-type(4), :nth-of-type(5)):last-child) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
 }
 
 @container (min-width: 52rem) {
-  .prIndicators .kpiGrid:has(> .kpiCard:nth-of-type(5):last-child) {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  .prIndicators .kpiGrid:has(> .kpiCard:nth-of-type(5):last-child) [data-indicator="wgiCompositeScore"] { grid-column: auto; }
+  .prIndicators .kpiGrid { grid-template-columns: repeat(var(--profile-metric-count), minmax(0, 1fr)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1647,3 +1578,60 @@
 .prMain, .prAside, .prCard, .csRecord { min-width: 0; overflow-wrap: anywhere; }
 .csSection h2 { scroll-margin-top: 7rem; }
 .csSection .prPager { flex-wrap: wrap; }
+
+.profilePage .prSearchControl {
+  position: relative;
+  min-width: 0;
+}
+.profilePage .prSearchControl svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--p-muted);
+  pointer-events: none;
+}
+.profilePage .prSearchControl input { padding-inline-start: 36px; }
+
+.profilePage .prBio p + p { margin-top: .85em; }
+.profilePage .prBio ul { margin: 0; padding-inline-start: 1.25rem; }
+.profilePage .csDisclaimer {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--p-muted);
+}
+.profilePage .csMembershipSummary {
+  padding: 8px 12px;
+  color: var(--p-text-2);
+}
+.profilePage .csMembershipSummary summary {
+  padding-block: 4px;
+  font: 700 .8125rem/1.4 var(--sans);
+  cursor: pointer;
+}
+.profilePage .csMembershipSummary p { margin-top: 4px; }
+.profilePage :is(.prBio, .csSection, .legAccountability, .accomplishmentsSection, .accountabilityCard) a {
+  color: var(--ph-blue-light);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.profilePage .prSourceMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.comparisonModal.sharedModal:is(.profileDialog, .budgetBreakdownDialog, .profileWgiDialog) {
+  border-color: var(--line-soft);
+  isolation: isolate;
+}
+.sharedModal:is(.profileDialog, .budgetBreakdownDialog, .profileWgiDialog) .sharedModalHeader {
+  background: var(--ph-blue);
+  overflow-wrap: anywhere;
+}
+.sharedModal:is(.profileDialog, .budgetBreakdownDialog, .profileWgiDialog) .sharedModalBody {
+  background: var(--bg-surface);
+  scrollbar-gutter: auto;
+}

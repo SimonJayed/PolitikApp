@@ -7,10 +7,12 @@ import com.politikapp.backend.politician.entity.TimelineEntry;
 import com.politikapp.backend.politician.repository.TimelineEntryRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -51,6 +53,11 @@ public class CongressPublicService {
 
     @Transactional(readOnly = true)
     public Page publicRecords(UUID politicianId, int offset, int limit, Integer congress) {
+        return publicRecords(politicianId, offset, limit, congress, "");
+    }
+
+    @Transactional(readOnly = true)
+    public Page publicRecords(UUID politicianId, int offset, int limit, Integer congress, String search) {
         requireProfile(politicianId);
         Map<String, SourceRecord> visible = new LinkedHashMap<>();
         for (SourceRecord row : sourceRows(politicianId, false)) visible.put(row.key(), row);
@@ -70,14 +77,29 @@ public class CongressPublicService {
         var bills = visible.values().stream().filter(row -> "BILL".equals(row.type())).toList();
         var congresses = bills.stream().map(SourceRecord::congress).filter(value -> congressNumber(value) > 0)
                 .distinct().sorted(Comparator.comparing(CongressPublicService::congressNumber).reversed()).toList();
+        var searchWords = Arrays.stream(searchText(search).split(" ")).filter(word -> !word.isBlank()).toList();
         List<SourceRecord> rows = new ArrayList<>(bills.stream()
-                .filter(row -> congress == null || String.valueOf(congress).equals(row.congress())).toList());
+                .filter(row -> congress == null || String.valueOf(congress).equals(row.congress()))
+                .filter(row -> searchWords.isEmpty() || matchesBill(row, searchWords)).toList());
         rows.sort(Comparator.comparing((SourceRecord row) -> congressNumber(row.congress()), Comparator.reverseOrder())
                 .thenComparing(SourceRecord::title, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
                 .thenComparing(SourceRecord::key));
         int start = Math.min(Math.max(0, offset), rows.size());
         int size = Math.max(1, Math.min(50, limit));
         return new Page(rows.subList(start, Math.min(rows.size(), start + size)), rows.size(), start, size, memberships, congresses);
+    }
+
+    private static boolean matchesBill(SourceRecord row, List<String> words) {
+        String prefix = "senate".equalsIgnoreCase(row.chamber()) ? "SB" : "house".equalsIgnoreCase(row.chamber()) ? "HB" : "";
+        String fields = " " + searchText(row.title()) + " " + searchText(prefix + " " + searchText(row.billNumber())) + " ";
+        return words.stream().allMatch(word -> fields.contains(word.codePoints().allMatch(Character::isDigit)
+                ? " " + word + " " : word));
+    }
+
+    private static String searchText(String value) {
+        return value == null ? "" : value.toLowerCase(Locale.ROOT)
+                .replaceAll("(?<=\\p{L})(?=\\p{N})|(?<=\\p{N})(?=\\p{L})", " ")
+                .replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
     }
 
     @Transactional(readOnly = true)

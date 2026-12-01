@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react'
+import { chamberForPosition, normalizePosition } from './politicianDirectory'
+import { normalizeJurisdiction } from '../../components/jurisdiction'
 
 const defaults = { q: '', branch: 'ALL', jurisdiction: 'ALL', position: 'ALL', congress: 'ALL', active: '' }
 
 function readFilters() {
   const params = new URLSearchParams(window.location.search)
-  return Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, params.get(name) || value]))
+  const filters = Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, params.get(name) || value]))
+  filters.position = normalizePosition(filters.position) || 'ALL'
+  filters.jurisdiction = normalizeJurisdiction(filters.jurisdiction) || 'ALL'
+  if (!chamberForPosition(filters.position)) filters.congress = 'ALL'
+  return filters
 }
 
 export function useDirectoryFilters() {
@@ -31,9 +37,9 @@ export function useDirectoryFilters() {
     setBranchFilter: branch => change({ branch, position: 'ALL', congress: 'ALL', jurisdiction: 'ALL' }),
     jurisdictionFilter: filters.jurisdiction, setJurisdictionFilter: jurisdiction => change({ jurisdiction }),
     positionFilter: filters.position,
-    setPositionFilter: (position, jurisdiction = filters.jurisdiction) => change({ position, congress: 'ALL', jurisdiction }),
+    setPositionFilter: position => change({ position, congress: 'ALL' }),
     congressFilter: filters.congress, setCongressFilter: congress => change({ congress }),
     activeOnly: filters.active === '1', setActiveOnly: active => change({ active: active ? '1' : '' }),
-    resetFilters: () => change({ ...defaults, q: filters.q }),
+    resetFilters: () => change(defaults),
   }
 }

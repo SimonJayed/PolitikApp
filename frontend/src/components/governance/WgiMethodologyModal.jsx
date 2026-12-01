@@ -30,7 +30,7 @@ const WGI_CEILING_BILLS = 50;
 const WGI_CEILING_PROJECTS = 30;
 const WGI_CEILING_BUDGET = 500_000_000;
 
-export default function WgiMethodologyModal({ isOpen, onClose, initialPosition = 'LEGISLATIVE', indicator }) {
+export default function WgiMethodologyModal({ isOpen, onClose, initialPosition = 'LEGISLATIVE', indicator, profileLayout = false }) {
   const group = getPositionGroupLabel(initialPosition).toUpperCase().replace(/[- ]/g, '_');
   const groups = ['LEGISLATIVE', 'EXECUTIVE', 'VICE_EXECUTIVE', 'COUNCIL'];
   const [activeTab, setActiveTab] = useState(groups.find(value => value === initialPosition || value === group) || 'LEGISLATIVE');
@@ -110,7 +110,7 @@ export default function WgiMethodologyModal({ isOpen, onClose, initialPosition =
 
   return (
     <BaseModal isOpen onClose={onClose} title={indicator?.label || 'WGI Governance Index Methodology Guide'}
-      modalClassName={indicator ? 'wgiIndicatorModal' : 'wgiMethodologyModal'}>
+      modalClassName={`${indicator ? 'wgiIndicatorModal' : 'wgiMethodologyModal'}${profileLayout ? ' profileWgiDialog' : ''}`}>
         {indicator ? <div className="comparisonModalBody wgiIndicatorBody">
           <p className="ty-label">{indicator.wgiPillar}</p>
           <p className="ty-body">{indicator.description}</p>

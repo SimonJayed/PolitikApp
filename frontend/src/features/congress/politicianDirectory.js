@@ -2,7 +2,7 @@ import { normalizeJurisdiction } from '../../components/jurisdiction.js'
 import { formatDisplayName } from './displayName.js'
 
 export function normalizePosition(value) {
-  const position = String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_')
+  const position = String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '')
   return ({ SENATE: 'SENATOR', HOUSE: 'HOUSE_REPRESENTATIVE', REPRESENTATIVE: 'HOUSE_REPRESENTATIVE',
     HOUSE_OF_REPRESENTATIVES: 'HOUSE_REPRESENTATIVE', CONGRESSMAN: 'HOUSE_REPRESENTATIVE', CONGRESSWOMAN: 'HOUSE_REPRESENTATIVE',
     VICE_PRES: 'VICE_PRESIDENT' })[position] || position
@@ -16,38 +16,45 @@ function memberships(person, metadata) {
   return metadata?.get(person.politicianId)?.memberships || []
 }
 
+function positionsFor(person, metadata) {
+  const office = normalizePosition(person.position)
+  if (office) return [office]
+  // Profiles imported from Congress may have no recorded office.
+  return memberships(person, metadata).filter(member => chamberForPosition(member.chamber))
+    .map(member => normalizePosition(member.chamber))
+}
+
 export function matchesBranch(person, branch, metadata) {
   if (branch === 'ALL') return true
   const position = normalizePosition(person.position)
   const executive = position.startsWith('EXECUTIVE_')
     || ['PRESIDENT', 'VICE_PRESIDENT', 'GOVERNOR', 'VICE_GOVERNOR', 'MAYOR', 'VICE_MAYOR'].includes(position)
   if (branch === 'EXECUTIVE') return executive
-  return branch === 'LEGISLATIVE' && !executive && Boolean(chamberForPosition(position)
-    || position === 'CITY_COUNCILOR' || memberships(person, metadata).some(member => chamberForPosition(member.chamber)))
+  return branch === 'LEGISLATIVE' && positionsFor(person, metadata)
+    .some(office => office === 'CITY_COUNCILOR' || chamberForPosition(office))
 }
 
 export function matchesPosition(person, position, metadata) {
   if (position === 'ALL') return true
-  const chamber = chamberForPosition(position)
-  return normalizePosition(person.position) === normalizePosition(position)
-    || Boolean(chamber && memberships(person, metadata).some(member => member.chamber === chamber))
+  return positionsFor(person, metadata).includes(normalizePosition(position))
 }
 
 export function directoryJurisdiction(person, metadata) {
   if (person.jurisdiction) return person.jurisdiction
-  return memberships(person, metadata).length ? 'NATIONAL' : null
+  return positionsFor(person, metadata).some(office => chamberForPosition(office)
+    || office === 'PRESIDENT' || office === 'VICE_PRESIDENT' || office.startsWith('EXECUTIVE_')) ? 'NATIONAL' : null
 }
 
 export function matchesCongress(person, position, congress, metadata) {
   const chamber = chamberForPosition(position)
-  return !chamber || congress === 'ALL' || memberships(person, metadata)
-    .some(member => member.chamber === chamber && Number(member.congress) === Number(congress))
+  return congress === 'ALL' || Boolean(chamber && matchesPosition(person, position, metadata)
+    && memberships(person, metadata).some(member => member.chamber === chamber && Number(member.congress) === Number(congress)))
 }
 
 export function congressOptions(people, position, metadata) {
   const chamber = chamberForPosition(position)
   if (!chamber) return []
-  return [...new Set(people.filter(person => person.status !== 'ARCHIVED')
+  return [...new Set(people.filter(person => person.status !== 'ARCHIVED' && matchesPosition(person, position, metadata))
     .flatMap(person => memberships(person, metadata).filter(member => member.chamber === chamber)
       .map(member => Number(member.congress))))]
     .filter(number => Number.isInteger(number) && number > 0).sort((a, b) => b - a)
@@ -89,9 +96,11 @@ export function sortDirectory(people, metadata, currentCongress, today) {
     const source = metadata?.get(person.politicianId)
     return source?.lastName ? `${source.lastName}, ${source.firstName || person.fullName}` : formatDisplayName(person.fullName).name
   }
-  return [...people].sort((left, right) => directoryRank(left, metadata, currentCongress, today) - directoryRank(right, metadata, currentCongress, today)
-    || collator.compare(sortName(left), sortName(right)) || collator.compare(left.fullName, right.fullName)
-    || String(left.politicianId).localeCompare(String(right.politicianId)))
+  return people.map(person => ({ person, rank: directoryRank(person, metadata, currentCongress, today), name: sortName(person) }))
+    .sort((left, right) => left.rank - right.rank
+      || collator.compare(left.name, right.name) || collator.compare(left.person.fullName, right.person.fullName)
+      || String(left.person.politicianId).localeCompare(String(right.person.politicianId)))
+    .map(row => row.person)
 }
 
 function normalizeName(value) {
@@ -112,9 +121,7 @@ export function matchesDirectoryName(person, query, metadata) {
 }
 
 export function directoryPositions(people, metadata) {
-  const values = people.filter(person => person.status !== 'ARCHIVED').flatMap(person => [
-    normalizePosition(person.position), ...memberships(person, metadata).map(member => normalizePosition(member.chamber)),
-  ])
+  const values = people.filter(person => person.status !== 'ARCHIVED').flatMap(person => positionsFor(person, metadata))
   return [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b))
 }
 

@@ -30,10 +30,12 @@ export function PublicAccomplishments({ records = [], reviews }) {
       return <li key={entry.accomplishmentId}>
       <article>
         <h3>{entry.title}</h3>
-        <p className="prMuted">{periodLabel(entry)}{entry.category ? ` · ${entry.category}` : ''}</p>
+        <p className="prMuted">{entry.accomplishmentDate ? <time dateTime={entry.accomplishmentDate}>{periodLabel(entry)}</time> : periodLabel(entry)}{entry.category ? ` · ${entry.category}` : ''}</p>
         <p className="accomplishmentDescription">{entry.description}</p>
-        <p className="prMuted">{REVIEW_STATUS_LABELS[review?.status] ?? 'Unverified'}</p>
-        {review?.status !== 'INVALID_SOURCE' && <Citation url={review?.sourceUrl || entry.sourceUrl} />}
+        <footer className="prSourceMeta">
+          <p className="prMuted">{REVIEW_STATUS_LABELS[review?.status] ?? 'Unverified'}</p>
+          {review?.status !== 'INVALID_SOURCE' && <Citation url={publicCitationHref(review?.sourceUrl) || entry.sourceUrl} />}
+        </footer>
       </article>
     </li>})}</ul>
 }
@@ -46,7 +48,8 @@ export default function AccomplishmentsSection({ politicianId, isAdmin, token, r
   const [refresh, setRefresh] = useState(0)
   const [editor, setEditor] = useState(null)
   const [formError, setFormError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [pendingAction, setPendingAction] = useState(null)
+  const busy = pendingAction !== null
   const submitting = useRef(false)
   const publicPath = `/api/politicians/${politicianId}/accomplishments`
   const adminPath = `/api/admin/politicians/${politicianId}/accomplishments`
@@ -87,7 +90,7 @@ export default function AccomplishmentsSection({ politicianId, isAdmin, token, r
     event.preventDefault()
     if (!canManage || submitting.current) return
     submitting.current = true
-    setBusy(true)
+    setPendingAction('save')
     setFormError('')
     try {
       const payload = {
@@ -108,13 +111,13 @@ export default function AccomplishmentsSection({ politicianId, isAdmin, token, r
       setMessage(editor.accomplishmentId ? 'Accomplishment updated.' : 'Accomplishment added.')
       setEditor(null)
     } catch (err) { setFormError(err.message) }
-    finally { submitting.current = false; setBusy(false) }
+    finally { submitting.current = false; setPendingAction(null) }
   }
 
   async function hide(entry) {
     if (!canManage || submitting.current || !window.confirm(`Hide “${entry.title}” from public display? The record will be retained.`)) return
     submitting.current = true
-    setBusy(true)
+    setPendingAction(entry.accomplishmentId)
     setMessage('')
     try {
       await fetch(`${API_BASE_URL}${adminPath}/${entry.accomplishmentId}`, {
@@ -123,7 +126,7 @@ export default function AccomplishmentsSection({ politicianId, isAdmin, token, r
       setRecords(current => current.map(item => item.accomplishmentId === entry.accomplishmentId ? { ...item, visible: false } : item))
       setMessage('Accomplishment hidden from public display. Its information has been retained.')
     } catch (err) { setMessage(err.message) }
-    finally { submitting.current = false; setBusy(false) }
+    finally { submitting.current = false; setPendingAction(null) }
   }
 
   return <section className={`${embedded ? 'accomplishmentTools' : 'prCard'} accomplishmentsSection`} aria-label="Accomplishments">
@@ -145,13 +148,13 @@ export default function AccomplishmentsSection({ politicianId, isAdmin, token, r
           <Citation url={entry.sourceUrl} />
           <div className="prManageActions">
             <button className="prBtn prBtnOutline" type="button" disabled={busy} onClick={() => openEditor(entry)}>Edit accomplishment</button>
-            {entry.visible && <button className="prBtn prBtnDangerOutline" type="button" disabled={busy} onClick={() => hide(entry)}>Hide accomplishment</button>}
+            {entry.visible && <ActionButton className="prBtn prBtnDangerOutline" type="button" disabled={busy}
+              busy={pendingAction === entry.accomplishmentId} busyLabel="Hiding…" onClick={() => hide(entry)}>Hide accomplishment</ActionButton>}
           </div>
         </li>)}</ul>}
     </details>}
-    {canManage && editor && <BaseModal isOpen title={editor.accomplishmentId ? 'Edit accomplishment' : 'Add accomplishment'} onClose={() => setEditor(null)} isDismissDisabled={busy}>
+    {canManage && editor && <BaseModal isOpen modalClassName="profileDialog" title={editor.accomplishmentId ? 'Edit accomplishment' : 'Add accomplishment'} onClose={() => setEditor(null)} isDismissDisabled={busy}>
       <div className="prModalContent">
-        <h2>{editor.accomplishmentId ? 'Edit accomplishment' : 'Add accomplishment'}</h2>
         <form className="editorPanel prForm" onSubmit={save}>
           <label>Title<input required maxLength={200} value={editor.title} onChange={event => setEditor(current => ({ ...current, title: event.target.value }))} /></label>
           <label>Description<textarea required maxLength={5000} value={editor.description} onChange={event => setEditor(current => ({ ...current, description: event.target.value }))} /></label>

@@ -1,5 +1,5 @@
 const compactPhp = new Intl.NumberFormat('en-PH', {
-  style: 'currency', currency: 'PHP', notation: 'compact', maximumFractionDigits: 3,
+  style: 'currency', currency: 'PHP', notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 3,
 })
 const wholeDigits = new Intl.NumberFormat('en-PH')
 const decimal = /^(-?)(\d+)(?:\.(\d+))?(?:e[+-]?\d+)?$/i

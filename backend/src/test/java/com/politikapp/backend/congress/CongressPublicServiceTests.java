@@ -82,6 +82,15 @@ class CongressPublicServiceTests {
     }
 
     @Test
+    void billSearchCombinesWithCongressBeforePagination() {
+        var match = service.publicRecords(selected, 0, 1, 19, "bill 2 SB-2145");
+        assertEquals(1, match.total());
+        assertEquals("bill-2", match.records().get(0).title());
+        assertEquals(List.of("20", "19"), match.congresses());
+        assertEquals(0, service.publicRecords(selected, 0, 1, 20, "bill 2").total());
+    }
+
+    @Test
     void approvalCannotExposeAnotherPersonsBillOrInventAuthorship() {
         var wrong = new TimelineEntry();
         wrong.setPoliticianId(selected);

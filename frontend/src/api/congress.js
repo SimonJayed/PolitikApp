@@ -2,14 +2,15 @@ import { API_BASE_URL, readApiResponse } from './client'
 
 // Share first-page data between visible cards and the profile; expire reviewed snapshots.
 const publicPages = new Map()
-export function publicCongressRecords(politicianId, offset = 0, limit = 5, refresh = false, { congress, checkSources = false } = {}) {
-  const key = `${politicianId}:${offset}:${limit}:${congress || ''}:${checkSources}`
+export function publicCongressRecords(politicianId, offset = 0, limit = 5, refresh = false, { congress, checkSources = false, search = '' } = {}) {
+  const key = JSON.stringify([politicianId, offset, limit, congress, checkSources, search])
   const cached = publicPages.get(key)
   if (!refresh && cached && cached.expires > Date.now()) return cached.promise
   const entry = { expires: Date.now() + 30_000 }
   const params = new URLSearchParams({ offset: String(offset), limit: String(limit) })
   if (congress && congress !== 'ALL') params.set('congress', congress)
   if (checkSources) params.set('checkSources', 'true')
+  if (search) params.set('search', search)
   entry.promise = fetch(`${API_BASE_URL}/api/politicians/${encodeURIComponent(politicianId)}/congress-records?${params}`)
     .then(readApiResponse).catch(error => {
       if (publicPages.get(key) === entry) publicPages.delete(key)

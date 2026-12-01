@@ -97,8 +97,8 @@ export default function PoliticiansLoaderPanel({
   }, [jurisdictionFilter, branchPeople, positionFilter, congressFilter, activeOnly, query, membershipIndex, directory.currentCongress, directory.asOfDate])
 
   const positions = useMemo(() => directoryPositions(branchPeople, membershipIndex), [branchPeople, membershipIndex])
-  const jurisdictions = useMemo(() => directoryJurisdictions(branchPeople, positionFilter, membershipIndex),
-    [branchPeople, positionFilter, membershipIndex])
+  const jurisdictions = useMemo(() => directoryJurisdictions(branchPeople, 'ALL', membershipIndex),
+    [branchPeople, membershipIndex])
 
   useEffect(() => setPage(1), [query, branchFilter, jurisdictionFilter, positionFilter, congressFilter, activeOnly])
   useEffect(() => {
@@ -125,7 +125,7 @@ export default function PoliticiansLoaderPanel({
   const activeChips = []
   if (branchFilter !== 'ALL') activeChips.push({ key: 'branch', label: branchFilter === 'EXECUTIVE' ? 'Executive' : 'Legislative', clear: () => setBranchFilter('ALL') })
   if (query.trim()) activeChips.push({ key: 'query', label: `Search: “${query.trim()}”`, clear: () => setQuery('') })
-  if (positionFilter !== 'ALL') activeChips.push({ key: 'position', label: positionLabel(positionFilter), clear: () => setPositionFilter('ALL', jurisdictionFilter) })
+  if (positionFilter !== 'ALL') activeChips.push({ key: 'position', label: positionLabel(positionFilter), clear: () => setPositionFilter('ALL') })
   if (congressFilter !== 'ALL') activeChips.push({ key: 'congress', label: `${ordinal(congressFilter)} Congress`, clear: () => setCongressFilter('ALL') })
   if (jurisdictionFilter !== 'ALL') activeChips.push({ key: 'jurisdiction', label: formatJurisdiction(jurisdictionFilter), clear: () => setJurisdictionFilter('ALL') })
   if (activeOnly) activeChips.push({ key: 'active', label: 'Active only', clear: () => setActiveOnly(false) })
@@ -143,8 +143,8 @@ export default function PoliticiansLoaderPanel({
           </div>
           <div className="polHeroSide">
             <span className="polCountChip">
-              <strong>{filtersActive ? filtered.length : politicians.length}</strong>
-              {filtersActive ? ` of ${politicians.length} ` : ' '}profile{politicians.length === 1 ? '' : 's'}
+              <strong>{filtered.length}</strong>
+              {filtersActive ? ` of ${defaultPoliticians.length} ` : ' '}profile{defaultPoliticians.length === 1 ? '' : 's'}
             </span>
             {isAdmin && (
               <button type="button" className="polAddButton" onClick={() => setCreating(true)}>
@@ -185,11 +185,7 @@ export default function PoliticiansLoaderPanel({
 
           <label className="polField">
             <span>Position</span>
-            <select name="dashboardPosition" onChange={event => {
-              const position = event.target.value
-              const nextJurisdictions = directoryJurisdictions(branchPeople, position, membershipIndex)
-              setPositionFilter(position, nextJurisdictions.includes(jurisdictionFilter) ? jurisdictionFilter : 'ALL')
-            }} value={positionFilter}>
+            <select name="dashboardPosition" onChange={event => setPositionFilter(event.target.value)} value={positionFilter}>
               <option value="ALL">All Positions</option>
               {positions.map((position) => (
                 <option key={position} value={position}>{positionLabel(position)}</option>

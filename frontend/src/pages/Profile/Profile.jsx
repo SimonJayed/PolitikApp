@@ -1,7 +1,7 @@
 import { profileSections } from '../../config/appRoutes'
 import { safeNewsUrl } from '../../features/news/newsPresentation'
 import { useEffect, useState } from 'react'
-import { ArrowRightIcon, CircleCheckIcon, FileTextIcon, FolderIcon, LayoutDashboardIcon, ScrollTextIcon, ShieldCheckIcon } from '../../components/icons/Lucide'
+import { CircleCheckIcon, FileTextIcon, FolderIcon, LayoutDashboardIcon, ScrollTextIcon, SearchIcon, ShieldCheckIcon } from '../../components/icons/Lucide'
 import { formatJurisdiction, formatPosition } from '../../components/governance/positionConfig'
 import { KpiGrid, PaginationMini, ProfileSkeleton, StatusLine } from '../pageHelpers'
 import PoliticianEditor from '../../components/governance/PoliticianEditor'
@@ -14,11 +14,13 @@ import AccountabilityRecords from '../../components/governance/AccountabilityRec
 import ProfileBiography from '../../components/governance/ProfileBiography'
 import { useCitationReviews } from '../../features/verification/citationReviews'
 import { accountabilityRecords, filterAccountabilityRecords } from '../../features/congress/accountabilityRecords'
+import { recordDate } from '../../features/congress/legislativeRecords'
 import CongressMembershipSummary from '../../components/governance/CongressMembershipSummary'
 import { formatDisplayName } from '../../features/congress/displayName'
 import { chamberForPosition, matchesBranch } from '../../features/congress/politicianDirectory'
-import { useCongressMemberships, useLegislativeAccountabilityAvailability } from '../../features/congress/useCongressMemberships'
+import { useCongressMemberships } from '../../features/congress/useCongressMemberships'
 import BaseModal from '../../components/BaseModal'
+import ActionButton from '../../components/ActionButton'
 import { API_BASE_URL, readApiResponse } from '../../api/client'
 import { congressRequest } from '../../api/congress'
 import './Profile.css'
@@ -104,13 +106,13 @@ export default function PoliticianProfilePage({
   token,
 }) {
   const fallback = politicians.find((p) => p.politicianId === politicianId)
-  const profile = state.status === 'notFound' ? null : state.data || fallback
   const dashboardMatchesProfile = state.data?.politicianId === politicianId
+  const profile = state.status === 'notFound' ? null : dashboardMatchesProfile ? state.data : fallback
   const entries = dashboardMatchesProfile
     ? (state.data?.publishedTimelineLedger || state.data?.timeline || state.data?.entries || [])
     : []
   const verifiedEntries = entries.filter((entry) => entry.actionDetails?.sourceReported !== true)
-  const relatedNews = state.data?.relatedNews || []
+  const relatedNews = dashboardMatchesProfile ? state.data.relatedNews || [] : []
   const [recordQuery, setRecordQuery] = useState('')
   const [recordType, setRecordType] = useState('ALL')
   const [recordPage, setRecordPage] = useState(1)
@@ -129,7 +131,6 @@ export default function PoliticianProfilePage({
   const isAdmin = dbUser?.role === 'ADMIN'
   const executive = profile && matchesBranch(profile, 'EXECUTIVE')
   const congressHistory = useCongressMemberships(executive ? politicianId : null)
-  const hasLegislativeAccountability = useLegislativeAccountabilityAvailability(executive ? politicianId : null)
   const [archived, setArchived] = useState(false)
 
   useEffect(() => { setArchived(false); setCongressDrafts([]); setDraftReview(null); setRecordPage(1); setDraftPage(1); setManagePage(1) }, [politicianId])
@@ -157,7 +158,7 @@ export default function PoliticianProfilePage({
 
   async function saveRecord(event) {
     event.preventDefault()
-    setRecordState({ status: 'loading', message: 'Saving accountability record...' })
+    setRecordState({ status: 'loading', action: 'save' })
     try {
       if (record.actionDetails?.openCongressId) {
         await congressRequest(`/records/${record.timelineId}/verification`, token, {
@@ -189,7 +190,7 @@ export default function PoliticianProfilePage({
 
   async function publishCongressDraft() {
     if (!draftReview || !window.confirm('Publish this verified legislative record to the public politician profile?')) return
-    setRecordState({ status: 'loading', message: 'Publishing reviewed legislative record...' })
+    setRecordState({ status: 'loading', action: 'publish' })
     try {
       await congressRequest(`/drafts/${draftReview.timelineId}/publish`, token, {
         method: 'POST',
@@ -209,7 +210,7 @@ export default function PoliticianProfilePage({
 
   async function hideRecord(entry) {
     if (!window.confirm('Remove this record from the public profile? Its history will be preserved.')) return
-    setRecordState({ status: 'loading', message: 'Removing record...' })
+    setRecordState({ status: 'loading', action: entry.timelineId })
     try {
       const response = await fetch(`${API_BASE_URL}/api/admin/curation/metrics/${entry.timelineId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
       if (!response.ok) await readApiResponse(response)
@@ -220,7 +221,7 @@ export default function PoliticianProfilePage({
 
   async function archiveProfile() {
     if (!window.confirm('Archive this politician profile? Existing records will be preserved.')) return
-    setRecordState({ status: 'loading', message: 'Archiving profile...' })
+    setRecordState({ status: 'loading', action: 'archive' })
     try {
       const response = await fetch(`${API_BASE_URL}/api/politicians/${politicianId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
       if (!response.ok) await readApiResponse(response)
@@ -255,12 +256,11 @@ export default function PoliticianProfilePage({
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || String(a.timelineId).localeCompare(String(b.timelineId)))
   const curatedPaged = paginate(curatedBills, curatedPage, 10)
   const showCongressHistory = !executive || congressHistory.memberships.length > 0 || congressHistory.authoredCount > 0
-  const showLegislation = showCongressHistory || isAdmin || curatedBills.length > 0 || hasLegislativeAccountability
-  const visibleSection = section === 'legislative-records' && !showLegislation ? 'overview' : section
+  const recordsLoading = ['idle', 'loading'].includes(state.status) || accomplishments.politicianId !== politicianId || accomplishments.loading
   const position = profile ? (profile.position ? formatPosition(profile.position) : 'Current office unverified') : ''
   const jurisdiction = profile ? formatJurisdiction(profile.jurisdiction) || 'Unspecified jurisdiction' : ''
   const party = profile ? profile.partyAffiliation || 'Party affiliation unavailable' : ''
-  const term = profile ? `${profile.termStart || 'Start date unverified'} to ${profile.termEnd || 'End date unverified'}` : ''
+  const term = profile ? `${profile.termStart ? recordDate(profile.termStart) : 'Start date unverified'} – ${profile.termEnd ? recordDate(profile.termEnd) : 'End date unverified'}` : ''
   const termEnded = Boolean(profile?.termEnd && profile.termEnd < new Date().toISOString().slice(0, 10))
   const displayName = formatDisplayName(profile?.fullName || '')
 
@@ -272,12 +272,14 @@ export default function PoliticianProfilePage({
 
       {profile && (
         <>
+          <div className="prMasthead">
           <header className="prHero">
             <div className="prHeroMain">
               <span className="prAvatar">
                 <span aria-hidden="true">{initials(profile.fullName)}</span>
                 {profile.profileImageUrl && (
                   <img
+                    key={profile.profileImageUrl}
                     alt={`${profile.fullName} profile`}
                     onError={(event) => { event.currentTarget.hidden = true }}
                     src={profile.profileImageUrl}
@@ -286,14 +288,12 @@ export default function PoliticianProfilePage({
               </span>
               <div className="prIdentity">
                 <h1>{displayName.name}</h1>
+                <p className="prOffice">{position}</p>
                 {displayName.needsReview && <p className="prNotice">Name formatting requires review</p>}
-                {(profile.position || profile.jurisdiction || profile.partyAffiliation) && <p className="prIdentityMeta">
-                  {profile.position && <span>{position}</span>}
+                {(profile.jurisdiction || profile.partyAffiliation) && <p className="prIdentityMeta">
                   {profile.jurisdiction && <span>{jurisdiction}</span>}
                   {profile.partyAffiliation && <span>{party}</span>}
                 </p>}
-                {(profile.termStart || profile.termEnd) && <p className="prTerm">Recorded term: {term}.</p>}
-                {showCongressHistory && <CongressMembershipSummary politicianId={politicianId} detailed />}
                 {termEnded && (
                   <p className="prNotice">This term has ended; current office information may be outdated.</p>
                 )}
@@ -302,18 +302,18 @@ export default function PoliticianProfilePage({
 
             {isAdmin && (
               <div className="prHeroActions">
-                <button className="prBtn prBtnPrimary" type="button" onClick={() => onAddContribution(politicianId)}>Add accountability record</button>
-                <button className="prBtn prBtnGhost" type="button" onClick={() => setEditing(true)}>Edit Profile</button>
-                <button className="prBtn prBtnDanger" type="button" disabled={isLoading} onClick={archiveProfile}>Archive profile</button>
+                <button className="prBtn prBtnPrimaryDark" type="button" onClick={() => onAddContribution(politicianId)}>Add accountability record</button>
+                <button className="prBtn prBtnOutline" type="button" onClick={() => setEditing(true)}>Edit profile</button>
+                <ActionButton className="prBtn prBtnDangerOutline" type="button" disabled={isLoading} busy={isLoading && recordState.action === 'archive'} busyLabel="Archiving…" onClick={archiveProfile}>Archive profile</ActionButton>
               </div>
             )}
           </header>
 
           <nav className="prTabs" aria-label="Profile sections">
-            {profileSections.filter(value => value !== 'legislative-records' || showLegislation).map(value => {
+            {profileSections.map(value => {
               const { label, Icon } = sectionDetails[value]
               return <a key={value} href={profileHref(value)}
-                aria-current={visibleSection === value ? 'page' : undefined} onClick={event => {
+                aria-current={section === value ? 'page' : undefined} onClick={event => {
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                   event.preventDefault()
                   onSectionChange(value)
@@ -323,33 +323,16 @@ export default function PoliticianProfilePage({
               </a>
             })}
           </nav>
-          <StatusLine state={recordState} />
+          </div>
+          {recordState.message && !record && <div role={recordState.status === 'error' ? 'alert' : 'status'}><StatusLine state={recordState} /></div>}
 
-          {visibleSection === 'overview' && <div className="prLayout">
+          {section === 'overview' && <div className="prLayout">
             <div className="prMain">
               <section className="prCard prBio">
                 <h2 className="prCardTitle">Biography</h2>
                 <ProfileBiography biography={profile.biography} review={citationReviews.get(politicianId)} />
               </section>
 
-              <section className="prCard">
-                <h2 className="prCardTitle">Accountability summary</h2>
-                <div className="prScoreBody">
-                  {profile.wgiCompositeScore == null ? <p className="prMuted">Accountability data is currently unavailable.</p> :
-                    <div className="prScoreReadout">
-                      <p>WGI Composite Score</p>
-                      <p className="prScoreValue">
-                        <strong>{Number(profile.wgiCompositeScore).toLocaleString('en-PH', { maximumFractionDigits: 2 })}</strong>
-                        <span>out of 100</span>
-                      </p>
-                    </div>}
-                  <a className="prPanelLink" href={profileHref('accountability')} onClick={event => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                    event.preventDefault()
-                    onSectionChange('accountability')
-                  }}>View accountability records <ArrowRightIcon size={16} /></a>
-                </div>
-              </section>
               <section className="prCard prNewsCard" aria-label="Related published news">
                 <h2 className="prCardTitle">Related government news</h2>
                 {relatedNews.length === 0 ? (
@@ -370,13 +353,13 @@ export default function PoliticianProfilePage({
             </div>
             <aside className="prAside" aria-label="Profile details">
               <section className="prCard">
-                <h2 className="prCardTitle">Quick facts</h2>
+                <h2 className="prCardTitle">Office details</h2>
                 <dl className="prFacts">
-                  <div><dt>Position</dt><dd>{position}</dd></div>
-                  <div><dt>Jurisdiction</dt><dd>{jurisdiction}</dd></div>
-                  <div><dt>Party</dt><dd>{party}</dd></div>
-                  <div><dt>Term</dt><dd>{term}</dd></div>
+                  {!profile.jurisdiction && <div><dt>Jurisdiction</dt><dd>{jurisdiction}</dd></div>}
+                  {!profile.partyAffiliation && <div><dt>Party</dt><dd>{party}</dd></div>}
+                  <div><dt>Recorded term</dt><dd>{profile.termStart || profile.termEnd ? term : 'Term dates unavailable'}</dd></div>
                 </dl>
+                {showCongressHistory && <CongressMembershipSummary politicianId={politicianId} detailed />}
               </section>
 
             </aside>
@@ -390,15 +373,15 @@ export default function PoliticianProfilePage({
                 <div className="prCardHead">
                   <div>
                     <h2 className="prCardTitle">Browse accountability records</h2>
-                    <p className="prCardHint">Search and filter, {RECORDS_PER_PAGE} records per page.</p>
                   </div>
-                  <span className="prCount">{visibleEntries.length}</span>
                 </div>
 
                 <div className="prToolbar" role="search" aria-label="Filter accountability records">
                   <label className="prField prSearch">
                     <span>Search accountability records</span>
-                    <input value={recordQuery} onChange={(event) => { setRecordQuery(event.target.value); setRecordPage(1) }} placeholder="Title, category, description, or year" />
+                    <div className="prSearchControl"><SearchIcon size={16} aria-hidden="true" />
+                      <input type="search" value={recordQuery} onChange={(event) => { setRecordQuery(event.target.value); setRecordPage(1) }} placeholder="Title, category, description, or year" />
+                    </div>
                   </label>
                   <label className="prField">
                     <span>Record type</span>
@@ -412,8 +395,8 @@ export default function PoliticianProfilePage({
                   </label>
                 </div>
 
-                <AccountabilityRecords entries={recordsPaged.pageItems} reviews={citationReviews} loading={state.status === 'loading' || accomplishments.politicianId !== politicianId || accomplishments.loading} emptyMessage={recordType === 'COA_FINDING' && !recordQuery.trim() ? 'No COA findings available.' : 'No accountability records match this selection.'} />
-                {state.status === 'success' && <Pager paged={recordsPaged} onChange={setRecordPage} label="Record pagination" />}
+                <AccountabilityRecords entries={recordsPaged.pageItems} reviews={citationReviews} loading={recordsLoading} emptyMessage={state.status === 'error' || accomplishments.error ? 'Some records could not be loaded.' : recordType === 'COA_FINDING' && !recordQuery.trim() ? 'No COA findings available.' : 'No accountability records match this selection.'} />
+                {!recordsLoading && recordsPaged.total > 0 && <Pager paged={recordsPaged} onChange={setRecordPage} label="Record pagination" />}
                 <AccomplishmentsSection key={`accomplishments:${politicianId}:${isAdmin}`} politicianId={politicianId} isAdmin={isAdmin} token={token} embedded showPublic={false} onRecordsChange={setAccomplishments} />
               </section>
 
@@ -434,7 +417,7 @@ export default function PoliticianProfilePage({
                           >
                             Edit record
                           </button>
-                          <button className="prBtn prBtnDangerOutline" type="button" disabled={isLoading} onClick={() => hideRecord(entry)}>Remove record</button>
+                          <ActionButton className="prBtn prBtnDangerOutline" type="button" disabled={isLoading} busy={isLoading && recordState.action === entry.timelineId} busyLabel="Removing…" onClick={() => hideRecord(entry)}>Remove record</ActionButton>
                         </div>
                       </div>
                     ))}
@@ -458,7 +441,7 @@ export default function PoliticianProfilePage({
               </section>
           </div>}
 
-          {visibleSection === 'legislative-records' && <div className="prMain">
+          {section === 'legislative-records' && <div className="prMain">
               {(showCongressHistory || isAdmin) && <CongressSourceSection key={`congress-source:${politicianId}`} politicianId={politicianId} isAdmin={isAdmin} token={token} />}
               <LegislativeAccountabilitySection key={`legislative-accountability:${politicianId}`}
                 politicianId={politicianId} isAdmin={isAdmin} token={token}
@@ -521,14 +504,16 @@ export default function PoliticianProfilePage({
                         <textarea value={draftReview.verificationNotes} onChange={(event) => setDraftReview((current) => ({ ...current, verificationNotes: event.target.value }))} />
                       </label>
                       <div className="prReviewActions">
-                        <button
+                        <ActionButton
                           className="prBtn prBtnPrimaryDark"
                           type="button"
+                          busy={isLoading && recordState.action === 'publish'}
+                          busyLabel="Publishing…"
                           disabled={isLoading || !draftReview.summary.trim() || !draftReview.sourceUrl || !draftReview.verifiedStatus || draftReview.verificationNotes.trim().length < 20}
                           onClick={publishCongressDraft}
                         >
                           Publish accountability record
-                        </button>
+                        </ActionButton>
                         <button className="prBtn prBtnOutline" type="button" onClick={() => setDraftReview(null)}>Cancel</button>
                       </div>
                     </div>
@@ -557,7 +542,7 @@ export default function PoliticianProfilePage({
           )}
 
           {isAdmin && record && (
-            <BaseModal isOpen title="Edit accountability record" onClose={() => setRecord(null)} isDismissDisabled={isLoading}>
+            <BaseModal isOpen title="Edit accountability record" modalClassName="profileDialog" onClose={() => setRecord(null)} isDismissDisabled={isLoading}>
               <div className="prModalContent">
                 {record.actionDetails?.openCongressId ? (
                   <form className="editorPanel prForm" onSubmit={saveRecord}>
@@ -574,8 +559,8 @@ export default function PoliticianProfilePage({
                     <label>Evidence and review notes
                       <textarea required minLength={20} value={record.verificationNotes || ''} onChange={(event) => setRecord((current) => ({ ...current, verificationNotes: event.target.value }))} />
                     </label>
-                    <button className="prBtn prBtnPrimaryDark" disabled={isLoading} type="submit">Save accountability record</button>
-                    <StatusLine state={recordState} />
+                    <ActionButton className="prBtn prBtnPrimaryDark" busy={isLoading} busyLabel="Saving…" type="submit">Save accountability record</ActionButton>
+                    {!isLoading && <StatusLine state={recordState} />}
                   </form>
                 ) : (
                   <EditSubmissionForm

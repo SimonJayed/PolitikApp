@@ -7,7 +7,8 @@ export default function ProfileBiography({ biography, review }) {
   const description = sourceLine && sources.length ? biography.slice(0, sourceLine.index).trim() : biography
 
   return <>
-    <p className={description ? undefined : 'prEmptyState'}>{description || 'No biography available.'}</p>
+    {description?.trim() ? description.trim().split(/\r?\n[\t ]*\r?\n+/).map((paragraph, index) => <p key={index}>{paragraph}</p>)
+      : <p className="prEmptyState">No biography is available for this politician.</p>}
     <ProfileCitation review={review} />
     {sources.length > 0 && review?.status !== 'INVALID_SOURCE' && <ul aria-label="Sources listed in biography">
       {sources.map((url, index) => <li key={url}>

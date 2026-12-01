@@ -61,14 +61,20 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 20px;
-  border-inline-start: 4px solid var(--ph-gold, #d6a94b);
 }
 
 .budgetBreakdownSummary div { display: grid; gap: 3px; min-width: 0; }
 .budgetBreakdownSummary strong { font-size: clamp(1.2rem, 4.5vw, 1.65rem); }
 .budgetBreakdownSummary strong,
 .budgetAllocationHeading strong { color: var(--ph-blue, #122a58); overflow-wrap: anywhere; }
-.budgetBreakdownAllocations { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+.budgetBreakdownAllocations { list-style: none; margin: 14px 0 0; padding: 0; }
+.budgetBreakdownAllocations > li {
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
+}
 .budgetAllocationHeading { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 16px; }
 .budgetAllocationHeading h3 { margin: 0; font-size: 0.95rem; min-width: 0; overflow-wrap: anywhere; }
 .budgetAllocationHeading strong { flex: 0 1 auto; }
@@ -78,6 +84,12 @@
 .budgetAllocationShare { font-size: 0.83rem; font-weight: 700; margin: 10px 0 4px; }
 .budgetAllocationBar { height: 7px; background: #e8e0d0; overflow: hidden; border-radius: 999px; margin-bottom: 8px; }
 .budgetAllocationBar > span { height: 100%; display: block; background: var(--ph-gold, #d6a94b); }
+.budgetBreakdownAllocations a {
+  color: var(--ph-blue-light);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 @media (max-width: 520px) {
   .budgetAllocationHeading { flex-direction: column; }

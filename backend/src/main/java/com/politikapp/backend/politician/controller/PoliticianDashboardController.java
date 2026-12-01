@@ -48,8 +48,9 @@ public class PoliticianDashboardController {
     @GetMapping("/{politicianId}/congress-records")
     public CongressPublicService.Page congressRecords(@PathVariable UUID politicianId,
             @RequestParam(defaultValue = "0") int offset, @RequestParam(defaultValue = "20") int limit,
-            @RequestParam(required = false) Integer congress, @RequestParam(defaultValue = "false") boolean checkSources) {
-        var page = congressPublicService.publicRecords(politicianId, offset, limit, congress);
+            @RequestParam(required = false) Integer congress, @RequestParam(defaultValue = "false") boolean checkSources,
+            @RequestParam(defaultValue = "") String search) {
+        var page = congressPublicService.publicRecords(politicianId, offset, limit, congress, search);
         return checkSources ? originalSources.checkPage(page) : page;
     }
 

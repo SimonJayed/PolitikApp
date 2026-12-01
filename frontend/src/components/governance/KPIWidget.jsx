@@ -35,6 +35,7 @@ const indicatorIcons = {
   coaAuditDiscrepancies: SearchIcon,
   legislativeEfficiencyRatio: ScaleIcon,
 }
+const metricNumber = new Intl.NumberFormat('en-PH')
 
 export default function KPIWidget({ profile, compact = false, onModalOpenChange, showExplanations = false }) {
   const [dialog, setDialog] = useState(null);
@@ -55,19 +56,19 @@ export default function KPIWidget({ profile, compact = false, onModalOpenChange,
       key: 'wgiCompositeScore',
       label: 'WGI Composite Score',
       value: wgiScore == null || !Number.isFinite(wgiScore) ? 'Unavailable' : wgiScore.toFixed(1),
-      wgiPillar: 'Overall Performance Index',
+      wgiPillar: showExplanations ? 'Overall performance · out of 100' : 'Overall Performance Index',
     },
     ...getKpisForPosition(profile.position, profile),
   ];
 
   return (
     <>
-      <section className={compact ? 'kpiGrid compact' : 'kpiGrid'} aria-label="Performance indicators">
+      <section className={compact ? 'kpiGrid compact' : 'kpiGrid'} aria-label="Performance indicators"
+        style={showExplanations ? { '--profile-metric-count': metrics.length } : undefined}>
         <div className="kpi-position-group-label" aria-label={`Position group: ${groupLabel}`}>
-          <span>{groupLabel}</span>
           {showExplanations
-            ? <h2 className="kpi-position-group-sublabel">WGI-Mapped Performance Indicators</h2>
-            : <span className="kpi-position-group-sublabel">WGI-Mapped Performance Indicators</span>}
+            ? <><h2 className="prCardTitle">Performance indicators</h2><span>{groupLabel}</span></>
+            : <><span>{groupLabel}</span><span className="kpi-position-group-sublabel">WGI-Mapped Performance Indicators</span></>}
         </div>
 
         {metrics.map(({ key, label, value, unavailable, wgiPillar }) => {
@@ -75,6 +76,9 @@ export default function KPIWidget({ profile, compact = false, onModalOpenChange,
           const isBudget = key === 'trackedBudgetAllocated';
           const Icon = indicatorIcons[key];
           const description = descriptions[key];
+          const displayValue = isBudget ? formatCompactPhp(budgetView.exactTotal)
+            : unavailable || value == null ? 'Unavailable'
+              : showExplanations && typeof value === 'number' ? metricNumber.format(value) : value;
           const className = showExplanations ? 'kpiCard'
             : composite ? 'kpiCard wgiCardHighlight'
             : key === 'coaAuditDiscrepancies' ? 'kpiCard kpiCardAudit' : 'kpiCard';
@@ -85,16 +89,16 @@ export default function KPIWidget({ profile, compact = false, onModalOpenChange,
                 background: 'var(--accent-soft, #f4f6fa)',
               } : undefined}>
               {showExplanations && <div className="kpiIndicatorTop">
-                {Icon && <span className="kpiIndicatorIcon"><Icon size={20} /></span>}
-                {(composite || description || (isBudget && profile.politicianId)) && <button type="button" className="kpiIndicatorHelp"
+                {Icon && <span className="kpiIndicatorIcon" aria-hidden="true"><Icon size={20} /></span>}
+                {(composite || description) && <button type="button" className="kpiIndicatorHelp"
                   aria-label={composite ? 'Open WGI scoring methodology' : 'About ' + label} aria-haspopup="dialog"
-                  onClick={isBudget ? budgetView.open : () => setDialog(composite ? {} : { label, wgiPillar, description })}>
+                  onClick={() => setDialog(composite ? {} : { label, wgiPillar, description })}>
                   <HelpCircleIcon size={20} />
                 </button>}
               </div>}
               <span className="ty-label">{label}</span>
-              <strong className={isBudget ? 'metricCurrency' : undefined}>
-                {isBudget ? formatCompactPhp(budgetView.exactTotal) : unavailable ? 'Unavailable' : value ?? 'Unavailable'}
+              <strong className={isBudget ? 'metricCurrency' : undefined} data-unavailable={displayValue === 'Unavailable' || undefined}>
+                {displayValue}
               </strong>
               <span className="kpi-wgi-pillar">{wgiPillar}</span>
               {isBudget && showExplanations && profile.politicianId && <BudgetBreakdownAction onClick={budgetView.open} />}
@@ -133,6 +137,7 @@ export default function KPIWidget({ profile, compact = false, onModalOpenChange,
         onClose={() => setDialog(null)}
         initialPosition={profile.position}
         indicator={dialog.label ? dialog : null}
+        profileLayout={showExplanations}
       />}
       <BudgetBreakdownModal view={budgetView} />
     </>

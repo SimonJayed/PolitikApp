@@ -6,6 +6,7 @@ import { membershipSummary, ordinal } from '../../features/congress/congressHist
 import {
   congressOptions,
   directoryJurisdiction,
+  directoryJurisdictions,
   directoryPositions,
   matchesBranch,
   matchesCongress,
@@ -67,6 +68,8 @@ export function MobilePoliticians({
     () => directoryPositions(branchPeople, membershipIndex),
     [branchPeople, membershipIndex]
   )
+  const jurisdictions = useMemo(() => directoryJurisdictions(branchPeople, 'ALL', membershipIndex),
+    [branchPeople, membershipIndex])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -113,10 +116,10 @@ export function MobilePoliticians({
   return (
     <div style={{ paddingBottom: '24px' }}>
       {/* Top 3 Podium Cards */}
-      <MobileLeaderboardPodium
+      {!hasActiveFilters && !query.trim() && <MobileLeaderboardPodium
         entries={leaderboard.entries}
         onSelectPolitician={onViewProfile}
-      />
+      />}
 
       {/* Search Bar & Filter Button */}
       <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', alignItems: 'center' }}>
@@ -420,8 +423,7 @@ export function MobilePoliticians({
               }}
             >
               <option value="ALL">All Jurisdictions</option>
-              <option value="NATIONAL">National</option>
-              <option value="CEBU_CITY">Cebu City</option>
+              {jurisdictions.map(value => <option key={value} value={value}>{formatJurisdiction(value)}</option>)}
             </select>
           </div>
 

@@ -1,4 +1,5 @@
 import { LoadingSkeleton } from "../Skeletons"
+import ActionButton from '../ActionButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { congressRequest, publicCongressRecords, sourceHref } from '../../api/congress'
 import { PaginationMini } from '../../pages/pageHelpers'
@@ -17,9 +18,11 @@ function StatusBlock({ value }) {
   if (entries.every(entry => /^\d{4}-\d{2}-\d{2}$/.test(entry.date))) entries = [...entries].sort((a, b) => b.date.localeCompare(a.date))
   const latest = entries[0]
   return <div className="csStatusBlock">
-    <span className="csStatusLabel">Reported status</span>
-    <p className="csMeta">{latest?.status || 'Reported status unavailable'}</p>
-    {latest?.date && <p className="csMeta">Status date: {recordDate(latest.date)}</p>}
+    <div className="csStatusLine">
+      <span className="csStatusLabel">Reported status</span>
+      <p className="csMeta">{latest?.status || 'Reported status unavailable'}</p>
+      {latest?.date && <p className="csMeta"><time dateTime={latest.date}>{recordDate(latest.date)}</time></p>}
+    </div>
     {entries.length > 1 && <details className="csHistory"><summary>Reported status history ({entries.length})</summary>
       <ol className="csTimeline">{entries.map((entry, index) => <li key={index}>
         {entry.date && <span className="csDate">{recordDate(entry.date)}</span>}<span>{entry.status}</span>
@@ -35,7 +38,7 @@ export function LegislativeCard({ record }) {
   return <article className="csRecord">
     <h3 className="csTitle">{billTitle(record)}</h3>
     <div className="csRecordMeta">
-      <p className="csAuthorship">Authorship: <span>Source-reported author</span></p>
+      <p className="csAuthorship">Authorship: <span>Source-reported author · not independently verified</span></p>
       <p className="csMeta">Congress: {ordinal(record.congress) ? `${ordinal(record.congress)} Congress` : 'Congress unavailable'}</p>
       <p className="csMeta">Filed: {record.filedDate ? recordDate(record.filedDate) : 'Filing date unavailable'}</p>
     </div>
@@ -45,7 +48,7 @@ export function LegislativeCard({ record }) {
         {event.date && <span className="csDate">{recordDate(event.date)}</span>}<span>{event.description}</span>
       </li>)}</ol>
     </details> : <p className="csMeta">Legislative history unavailable</p>}
-    <p className="csReview">Source-reported information; not independently verified.{record.reviewState === 'ADMIN_REVIEWED_SOURCE' ? ' An administrator reviewed this dataset revision for display.' : ''}</p>
+    {record.reviewState === 'ADMIN_REVIEWED_SOURCE' && <p className="csReview">Dataset revision reviewed for display.</p>}
     <div className="csLinks">{available
       ? <ExternalLink href={citation}>{record.originalSourceStatus === 'AVAILABLE' ? 'Original Source' : 'Open official citation'}</ExternalLink>
       : <span className="csMeta">Original source unavailable</span>}
@@ -58,11 +61,14 @@ export function LegislativeCard({ record }) {
 export default function CongressSourceSection({ politicianId, isAdmin, token }) {
   const [page, setPage] = useState({ records: [], memberships: [], congresses: [], total: 0, offset: 0, limit: PAGE_LIMIT })
   const [congress, setCongress] = useState('ALL')
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
   const [pending, setPending] = useState([])
   const [pendingPage, setPendingPage] = useState(1)
   const [selected, setSelected] = useState([])
   const [error, setError] = useState('')
   const [sourceError, setSourceError] = useState('')
+  const [pendingError, setPendingError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const version = useRef(0)
@@ -72,13 +78,13 @@ export default function CongressSourceSection({ politicianId, isAdmin, token }) 
     const requestVersion = ++version.current
     setLoading(true); setError(''); setSourceError('')
     try {
-      const result = await publicCongressRecords(politicianId, offset, PAGE_LIMIT, refresh, { congress })
+      const result = await publicCongressRecords(politicianId, offset, PAGE_LIMIT, refresh, { congress, search })
       if (requestVersion !== version.current) return
       setPage(result); setLoading(false)
       // Availability checks run after the records render, outside the database transaction.
       if (result.records.length) {
         try {
-          const checked = await publicCongressRecords(politicianId, offset, PAGE_LIMIT, refresh, { congress, checkSources: true })
+          const checked = await publicCongressRecords(politicianId, offset, PAGE_LIMIT, refresh, { congress, search, checkSources: true })
           if (requestVersion === version.current) setPage(checked)
         } catch {
           if (requestVersion === version.current) {
@@ -89,7 +95,12 @@ export default function CongressSourceSection({ politicianId, isAdmin, token }) 
       }
     } catch (cause) { if (requestVersion === version.current) setError(cause.message) }
     finally { if (requestVersion === version.current) setLoading(false) }
-  }, [politicianId, congress])
+  }, [politicianId, congress, search])
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), 250)
+    return () => clearTimeout(timer)
+  }, [searchInput])
 
   const loadPending = useCallback(async () => {
     if (isAdmin && token) setPending(await congressRequest(`/politicians/${politicianId}/pending-source-updates`, token))
@@ -102,17 +113,18 @@ export default function CongressSourceSection({ politicianId, isAdmin, token }) 
   }, [load])
   useEffect(() => {
     setPending([]); setPendingPage(1); setSelected([])
-    loadPending().catch(cause => setError(cause.message))
+    setPendingError('')
+    loadPending().catch(cause => setPendingError(cause.message))
   }, [loadPending])
 
   async function approveSelected() {
     if (!selected.length || !window.confirm(`Approve ${selected.length} source updates for public display?`)) return
-    setBusy(true); setError('')
+    setBusy(true); setPendingError('')
     try {
       await congressRequest(`/politicians/${politicianId}/approve-source-updates`, token, { method: 'POST', body: JSON.stringify({ keys: selected }) })
       setSelected([])
       await Promise.all([load(page.offset, true), loadPending()])
-    } catch (cause) { setError(cause.message) }
+    } catch (cause) { setPendingError(cause.message) }
     finally { setBusy(false) }
   }
 
@@ -133,21 +145,27 @@ export default function CongressSourceSection({ politicianId, isAdmin, token }) 
     <div className="prCardHead"><div>
       <h2 className="prCardTitle" tabIndex={-1} ref={headingRef}>Legislative Records</h2>
       <p className="prCardHint">Authored bills reported by the BetterGovPH Open Congress dataset.</p>
-    </div><span className="prCount">{page.total} authored bills</span></div>
-    <p className="csDisclaimer">Source-reported information; not independently verified. Authorship does not mean a bill became law. Dates and statuses may be incomplete.</p>
-    {summarizeMemberships(page.memberships).length > 0 && <div className="csMembershipSummary" aria-label="Congressional memberships">
+    </div>{!loading && !error && <span className="prCount">{page.total} {page.total === 1 ? 'authored bill' : 'authored bills'}</span>}</div>
+    <p className="csDisclaimer">Consult the original source for official status. Dataset dates and statuses may be incomplete.</p>
+    {summarizeMemberships(page.memberships).length > 0 && <details className="csMembershipSummary">
+      <summary>Congressional memberships</summary>
       {summarizeMemberships(page.memberships).map(history => <p className="csMeta" key={history}>{history}</p>)}
-    </div>}
-    <label className="prField csCongressFilter"><span>Congress</span>
-      <select value={congress} onChange={event => setCongress(event.target.value)}>
-        <option value="ALL">All Congresses</option>
-        {(page.congresses || []).map(number => <option key={number} value={number}>{ordinal(number)} Congress</option>)}
-      </select>
-    </label>
+    </details>}
+    <div className="prToolbar" role="search" aria-label="Filter authored bills">
+      <label className="prField"><span>Search authored bills</span>
+        <input type="search" placeholder="Bill title or number" maxLength={160} value={searchInput} onChange={event => setSearchInput(event.target.value)} />
+      </label>
+      <label className="prField"><span>Congress</span>
+        <select value={congress} onChange={event => setCongress(event.target.value)}>
+          <option value="ALL">All Congresses</option>
+          {(page.congresses || []).map(number => <option key={number} value={number}>{ordinal(number)} Congress</option>)}
+        </select>
+      </label>
+    </div>
     {error && <div role="alert"><p className="csAlert">{error}</p><button className="prBtn prBtnOutline" type="button" onClick={() => load(0, true)}>Retry legislative records</button></div>}
     {sourceError && <p className="csMeta" role="status">{sourceError}</p>}
-    {loading ? <LoadingSkeleton label="Loading authored bills" /> : <>
-      {!records.length && !error && <p className="csEmpty">No source-reported authored bills are available for this selection.</p>}
+    {loading ? <LoadingSkeleton label="Loading authored bills" /> : !error && <>
+      {!records.length && !error && <p className="prMuted prEmptyState">{search ? 'No authored bills match your search and Congress selection.' : 'No source-reported authored bills are available for this selection.'}</p>}
       {groupBillsByCongress(records).map(([label, rows]) => <section className="csCongressGroup" key={label} aria-label={label}>
         <h3 className="csSubTitle">{label}</h3>
         <ul className="csList">{rows.map(record => <li key={record.key}><LegislativeCard record={record} /></li>)}</ul>
@@ -165,6 +183,7 @@ export default function CongressSourceSection({ politicianId, isAdmin, token }) 
 
     {isAdmin && <section className="csPending" aria-label="New Congress updates awaiting review">
       <div className="prCardHead"><h3 className="csSubTitle">New source updates awaiting review</h3><span className="prCount">{pending.length}</span></div>
+      {pendingError && <p className="csAlert" role="alert">{pendingError}</p>}
       <p className="prCardHint">Administrator source-review tools. These updates remain separate from independently verified accountability records.</p>
       {pending.length === 0 ? <p className="csEmpty">No new source revisions are waiting.</p> : <>
         <div className="csToolbar">
@@ -183,7 +202,8 @@ export default function CongressSourceSection({ politicianId, isAdmin, token }) 
           {record.sourceUrl && <p className="csMeta">Availability has not been checked for this pending update.</p>}
         </li>)}</ul>
         <nav className="prPager" aria-label="Pending update pagination"><p>{pending.length} pending updates</p><PaginationMini page={pendingSafePage} totalPages={pendingTotalPages} onChange={setPendingPage} /></nav>
-        <button className="prBtn prBtnPrimaryDark" type="button" disabled={busy || !selected.length || selected.length > 100} onClick={approveSelected}>Approve selected ({selected.length})</button>
+        <ActionButton className="prBtn prBtnPrimaryDark" type="button" busy={busy} busyLabel="Approving…"
+          disabled={!selected.length || selected.length > 100} onClick={approveSelected}>Approve selected ({selected.length})</ActionButton>
       </>}
     </section>}
   </section>

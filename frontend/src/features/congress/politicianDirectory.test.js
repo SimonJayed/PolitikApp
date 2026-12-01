@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { congressOptions, directoryJurisdiction, directoryRank, matchesBranch, matchesCongress, matchesPosition, normalizePosition, sortDirectory } from './politicianDirectory.js'
+import { congressOptions, directoryJurisdiction, directoryPositions, directoryJurisdictions, directoryRank, matchesBranch, matchesCongress, matchesPosition, normalizePosition, sortDirectory } from './politicianDirectory.js'
 
 const today = '2026-11-12'
 const person = (id, position = null, extra = {}) => ({ politicianId: id, fullName: id, position, status: 'ACTIVE', ...extra })
@@ -30,12 +30,16 @@ test('Senate and House filters include source-only profiles and people who serve
   assert.equal(matchesPosition(person('manual', 'House Representative'), 'HOUSE_REPRESENTATIVE', metadata), true)
 })
 
-test('branch filters prioritize verified executive offices while retaining legislative history', () => {
+test('recorded offices control branch, position, and Congress filtering for people with past memberships', () => {
   const secretary = person('s-z', 'EXECUTIVE_SECRETARY_OF_EDUCATION')
   assert.equal(matchesBranch(secretary, 'EXECUTIVE', metadata), true)
   assert.equal(matchesBranch(secretary, 'LEGISLATIVE', metadata), false)
-  assert.equal(matchesPosition(secretary, 'SENATOR', metadata), true)
-  assert.equal(matchesCongress(secretary, 'HOUSE_REPRESENTATIVE', '19', metadata), true)
+  assert.equal(matchesPosition(secretary, 'SENATOR', metadata), false)
+  assert.equal(matchesCongress(secretary, 'HOUSE_REPRESENTATIVE', '19', metadata), false)
+  assert.equal(matchesPosition(person('s-z', 'PRESIDENT'), 'SENATE', metadata), false)
+  assert.equal(matchesPosition(person('h-z', 'HOUSE_REPRESENTATIVE'), 'SENATOR', metadata), false)
+  assert.deepEqual(directoryPositions([secretary], metadata), [secretary.position])
+  assert.deepEqual(congressOptions([secretary], 'SENATOR', metadata), [])
   assert.equal(matchesBranch(person('old-h'), 'LEGISLATIVE', metadata), true)
   assert.equal(matchesBranch(person('unknown'), 'LEGISLATIVE', metadata), false)
   assert.equal(matchesBranch(person('unknown'), 'ALL', metadata), true)
@@ -81,4 +85,6 @@ test('source-only chamber members remain included under National jurisdiction wi
   assert.equal(directoryJurisdiction(person('h-a'), metadata), 'NATIONAL')
   assert.equal(directoryJurisdiction(person('s-z', 'MAYOR', { jurisdiction: 'CEBU_CITY' }), metadata), 'CEBU_CITY')
   assert.equal(directoryJurisdiction(person('unknown'), metadata), null)
+  assert.equal(directoryJurisdiction(person('s-z', 'MAYOR'), metadata), null)
+  assert.deepEqual(directoryJurisdictions([person('s-z', 'MAYOR', { jurisdiction: 'CEBU_CITY' }), person('h-a')], 'SENATOR', metadata), [])
 })

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import BaseModal from '../BaseModal'
+import ActionButton from '../ActionButton'
+import { LoadingSkeleton } from '../Skeletons'
 import { legislativeAccountabilityPath, legislativeAccountabilityRequest } from '../../api/legislativeAccountability'
 import { publicCitationHref } from '../../api/congress'
 import { REVIEW_STATUS_LABELS } from '../../features/verification/citationReviews'
@@ -61,7 +63,7 @@ function RecordEditor({ editor, setEditor, busy, error, onSave, onClose }) {
     setEditor(current => ({ ...current, [name]: value }))
   }
   const verified = verificationStatus === 'VERIFIED'
-  return <BaseModal isOpen wide isDismissDisabled={busy}
+  return <BaseModal isOpen wide modalClassName="profileDialog" isDismissDisabled={busy}
     title={recordId ? 'Edit legislative record' : `Add ${kinds[kind][0].toLowerCase()} record`} onClose={onClose}>
     <form className="legAccountabilityForm" onSubmit={onSave}>
       <label>Chamber<select name="chamber" required value={editor.chamber} onChange={update}>
@@ -115,7 +117,8 @@ export default function LegislativeAccountabilitySection({ politicianId, isAdmin
   const [result, setResult] = useState(null)
   const [feedback, setFeedback] = useState('')
   const [formError, setFormError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [pendingAction, setPendingAction] = useState(null)
+  const busy = pendingAction !== null
   const [refresh, setRefresh] = useState(0)
   const submitting = useRef(false)
   const admin = Boolean(isAdmin && token && managing)
@@ -154,7 +157,7 @@ export default function LegislativeAccountabilitySection({ politicianId, isAdmin
   async function change(action, target) {
     if (!admin || submitting.current) return
     submitting.current = true
-    setBusy(true)
+    setPendingAction(action === 'DELETE' ? target.record.recordId : 'save')
     setFeedback('')
     setFormError('')
     try {
@@ -178,7 +181,7 @@ export default function LegislativeAccountabilitySection({ politicianId, isAdmin
       else setFormError(error.message)
     } finally {
       submitting.current = false
-      setBusy(false)
+      setPendingAction(null)
     }
   }
 
@@ -205,12 +208,12 @@ export default function LegislativeAccountabilitySection({ politicianId, isAdmin
     </div>
     {admin && page?.available && <button type="button" className="prBtn prBtnPrimaryDark" disabled={busy} onClick={() => openEditor()}>Add record</button>}
     {feedback && <p role="status">{feedback}</p>}
-    {!current && <p role="status">Loading legislative accountability…</p>}
+    {!current && <LoadingSkeleton label="Loading legislative accountability" />}
     {current?.error && <p role="alert">{current.error} <button type="button" className="prBtn prBtnOutline" onClick={() => setRefresh(value => value + 1)}>Retry</button></p>}
-    {page && !page.available && <p className="prMuted">Legislative accountability data is currently unavailable.</p>}
+    {page && !page.available && <p className="prMuted prEmptyState">Legislative accountability data is currently unavailable.</p>}
     {page?.available && <>
       <AttendanceSummaries summaries={page.attendance} />
-      {page.records.length === 0 && <p className="prMuted">{admin ? 'No records match these filters.' : `No verified ${emptyLabels[kind]} are available for this selection.`}</p>}
+      {page.records.length === 0 && <p className="prMuted prEmptyState">{admin ? 'No records match these filters.' : `No verified ${emptyLabels[kind]} are available for this selection.`}</p>}
       <ul className="legAccountabilityRecords">
         {page.records.map(item => {
           const record = admin ? item.record : item
@@ -221,10 +224,11 @@ export default function LegislativeAccountabilitySection({ politicianId, isAdmin
               {item.verificationNotes && <p className="legAccountabilityNotes">{item.verificationNotes}</p>}
               <div className="legAccountabilityActions">
                 <button type="button" className="prBtn prBtnOutline" disabled={busy} onClick={() => openEditor(item)}>Edit record</button>
-                {!item.withdrawnAt && <button type="button" className="prBtn prBtnOutline" disabled={busy}
+                {!item.withdrawnAt && <ActionButton type="button" className="prBtn prBtnOutline" disabled={busy}
+                  busy={pendingAction === record.recordId} busyLabel="Withdrawing…"
                   onClick={() => { if (window.confirm('Withdraw this legislative record from public display?')) change('DELETE', item) }}>
                   Withdraw record
-                </button>}
+                </ActionButton>}
               </div>
             </>}
           </li>
@@ -240,4 +244,3 @@ export default function LegislativeAccountabilitySection({ politicianId, isAdmin
       onSave={event => { event.preventDefault(); change('SAVE', editor) }} onClose={() => setEditor(null)} />}
   </section>
 }
-import ActionButton from '../ActionButton'

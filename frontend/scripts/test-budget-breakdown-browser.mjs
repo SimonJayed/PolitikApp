@@ -66,11 +66,11 @@ try {
       await call('Emulation.setDeviceMetricsOverride', { width: mobile ? 320 : 1280, height: 640, deviceScaleFactor: 1, mobile }, sessionId)
       await navigate(`${base}?${mobile ? 'mobile' : 'desktop'}`)
       await until(`${card}?.innerText.includes('₱1K')`)
-      const trigger = mobile ? '.budgetBreakdownAction' : 'button[aria-label="About Budget Tracked"]'
+      const trigger = '.budgetBreakdownAction'
       await evaluate(`${card}.querySelector(${JSON.stringify(trigger)}).click()`)
       await until('document.querySelector(".budgetBreakdownSummary")?.innerText.includes("₱2,175,024,000.12345")')
       assert.ok(await evaluate(`${card}.innerText.includes('₱2.175B')`))
-      assert.equal(await evaluate(`getComputedStyle(${card}.querySelector('.metricCurrency')).whiteSpace`), 'nowrap')
+      assert.ok(await evaluate(`${card}.scrollWidth <= ${card}.clientWidth + 1`))
       assert.equal(await evaluate('document.querySelectorAll(".budgetBreakdownAllocations li").length'), 25)
       assert.ok(await evaluate('document.querySelector(".budgetBreakdownSummary").innerText.includes("25 contributing records")'))
       assert.ok(await evaluate(`document.querySelector(".budgetBreakdownAllocations li").innerText.includes('FY 2026')`))
