@@ -1,5 +1,37 @@
 # PolitikApp
 
+## Run against shared Supabase
+
+Use Java 17 for the backend and Node.js 22.12 or newer with npm for the frontend. The
+shared database already has V29, V30, and V31. Normal startup uses the `supabase` profile,
+validates the schema, and enables citation reviews and legislative accountability.
+
+1. Set up `backend/.env` using `backend/.env.example` and the team's approved shared
+   database connection values. Set `FLYWAY_ENABLED=false` and `JPA_DDL_AUTO=validate` in
+   existing environments. Keep the existing database and JWT signing settings.
+2. From `backend`, start the backend with `.\mvnw.cmd spring-boot:run` on Windows or
+   `./mvnw spring-boot:run` on macOS or Linux. A packaged backend starts with
+   `java -jar target/backend-0.0.1-SNAPSHOT.jar`. The health endpoint is
+   `http://localhost:8080/actuator/health`.
+3. From `frontend`, run `npm ci` and `npm run dev`. In development the frontend uses
+   `http://localhost:8080` by default. Set `VITE_API_BASE_URL` if the backend uses another origin.
+4. Sign in with an existing application administrator account and open **Activity Logs** for
+   the news and politician profile categories. Open **Legislative Records** on a politician
+   profile for attendance, votes, and committee assignments. The existing administrator
+   citation queue is under **Review source citations** at `/?view=moderation`.
+
+The backend requires `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and
+`JWT_SECRET` (at least 32 bytes). Deployment replicas use the same signing secret.
+The optional overrides `CITATION_REVIEWS_ENABLED` and `LEGISLATIVE_ACCOUNTABILITY_ENABLED`
+both default to `true`.
+For a separately hosted frontend, set its build-time `VITE_API_BASE_URL` and include
+the frontend's origin in backend `CORS_ALLOWED_ORIGINS`. When using the provided Nginx
+proxy, leave `VITE_API_BASE_URL` empty for same-origin requests.
+
+Group members using a running application need only its URL and their existing application
+accounts. Backend operators keep database credentials and signing secrets in an ignored
+`.env` file or the deployment's secret store.
+
 ## Git Workflow Guidelines
 
 This project follows simple Git conventions to keep history clean and collaboration easy. Please follow these guidelines when creating branches, writing commits, and opening pull requests.

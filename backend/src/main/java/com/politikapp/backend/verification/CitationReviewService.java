@@ -1,5 +1,10 @@
 package com.politikapp.backend.verification;
 
+import static com.politikapp.backend.audit.AdminActivityLogService.Action.*;
+import static com.politikapp.backend.audit.AdminActivityLogService.privateValue;
+
+import com.politikapp.backend.audit.AdminActivityLogService;
+import com.politikapp.backend.audit.AdminActivityLogService.Action;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.submission.service.CitationUrls;
 import com.politikapp.backend.submission.service.SourceValidationService;
@@ -12,6 +17,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -86,10 +93,12 @@ public class CitationReviewService {
 
     private final JdbcTemplate jdbc;
     private final SourceValidationService sourceValidation;
+    private final AdminActivityLogService audit;
 
-    public CitationReviewService(JdbcTemplate jdbc, SourceValidationService sourceValidation) {
+    public CitationReviewService(JdbcTemplate jdbc, SourceValidationService sourceValidation, AdminActivityLogService audit) {
         this.jdbc = jdbc;
         this.sourceValidation = sourceValidation;
+        this.audit = audit;
     }
 
     public Page list(RecordType type, Status status, UUID recordId, boolean missingSource, boolean needsReview, int offset, int limit) {
@@ -165,7 +174,33 @@ public class CitationReviewService {
                     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, type.name(), id, request.status().name(), url, organization, notes, attribution, version, checkedAt, admin);
         }
-        return find(type, id);
+        var saved = find(type, id);
+        log(admin, record, saved);
+        return saved;
+    }
+
+    private void log(UUID admin, AdminRecord before, AdminRecord after) {
+        Action action = UPDATE_RECORD;
+        if (before.status() != Status.VERIFIED && after.status() == Status.VERIFIED) action = VERIFY_RECORD;
+        if (before.status() == Status.VERIFIED && after.status() != Status.VERIFIED) action = WITHDRAW_VERIFICATION;
+        var type = switch (after.type()) {
+            case PROFILE -> AdminActivityLogService.RecordType.POLITICIAN_PROFILE;
+            case ACCOMPLISHMENT -> AdminActivityLogService.RecordType.ACCOMPLISHMENT;
+            case SUBMISSION, TIMELINE -> AdminActivityLogService.RecordType.ACCOUNTABILITY_RECORD;
+        };
+        String title = after.type() == RecordType.PROFILE || after.type() == RecordType.ACCOMPLISHMENT || after.description() == null
+                ? after.title() : after.description();
+        audit.record(audit.requireAdmin(admin), action, type, after.id(), title, null, reviewValues(before), reviewValues(after));
+    }
+
+    private static Map<String, Object> reviewValues(AdminRecord record) {
+        var values = new LinkedHashMap<String, Object>();
+        values.put("Citation verification status", record.status());
+        values.put("Source organization", record.sourceOrganization());
+        values.put("Source citation", privateValue(record.sourceUrl()));
+        values.put("Verification notes", privateValue(record.verificationNotes()));
+        values.put("Attribution", record.attribution());
+        return values;
     }
 
     private AdminRecord find(RecordType type, UUID id) {

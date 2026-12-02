@@ -1,5 +1,6 @@
 package com.politikapp.backend.politician;
 
+import com.politikapp.backend.audit.AdminActivityLogService;
 import com.politikapp.backend.politician.dto.PoliticianResponse;
 import com.politikapp.backend.politician.entity.Politician;
 import com.politikapp.backend.politician.repository.PoliticianRepository;
@@ -40,7 +41,8 @@ class PoliticianServiceTests {
         politicianService = new PoliticianService(
                 politicianRepository,
                 politicianMapper,
-                submissionRepository
+                submissionRepository,
+                mock(AdminActivityLogService.class)
         );
     }
 

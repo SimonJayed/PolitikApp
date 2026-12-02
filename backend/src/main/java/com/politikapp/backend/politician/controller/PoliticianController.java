@@ -1,7 +1,5 @@
 package com.politikapp.backend.politician.controller;
 
-import com.politikapp.backend.auth.entity.AuthUser;
-import com.politikapp.backend.auth.repository.AuthUserRepository;
 import com.politikapp.backend.auth.security.AuthPrincipal;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.dto.CreatePoliticianRequest;
@@ -26,11 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/politicians")
 public class PoliticianController {
     private final PoliticianService politicianService;
-    private final AuthUserRepository authUserRepository;
-
-    public PoliticianController(PoliticianService politicianService, AuthUserRepository authUserRepository) {
+    public PoliticianController(PoliticianService politicianService) {
         this.politicianService = politicianService;
-        this.authUserRepository = authUserRepository;
     }
 
     @GetMapping
@@ -53,8 +48,7 @@ public class PoliticianController {
             @jakarta.validation.Valid @RequestBody CreatePoliticianRequest request,
             Authentication authentication
     ) {
-        assertDatabaseAdmin(authentication);
-        PoliticianResponse created = politicianService.createPolitician(request);
+        PoliticianResponse created = politicianService.createPolitician(request, authenticatedUserId(authentication));
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
@@ -64,26 +58,20 @@ public class PoliticianController {
             @jakarta.validation.Valid @RequestBody UpdatePoliticianRequest updates,
             Authentication authentication
     ) {
-        assertDatabaseAdmin(authentication);
-        return ResponseEntity.ok(politicianService.updatePolitician(id, updates));
+        return ResponseEntity.ok(politicianService.updatePolitician(id, updates, authenticatedUserId(authentication)));
     }
 
     @org.springframework.web.bind.annotation.DeleteMapping("/{id}")
     public ResponseEntity<Void> archivePolitician(@PathVariable UUID id, Authentication authentication) {
-        assertDatabaseAdmin(authentication);
-        politicianService.archivePolitician(id);
+        politicianService.archivePolitician(id, authenticatedUserId(authentication));
         return ResponseEntity.noContent().build();
     }
 
-    private void assertDatabaseAdmin(Authentication authentication) {
+    private UUID authenticatedUserId(Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof AuthPrincipal principal)) {
             throw new HttpResponseException(401, "Authentication required.");
         }
 
-        AuthUser user = authUserRepository.findById(principal.getUserId())
-                .orElseThrow(() -> new HttpResponseException(401, "Authenticated account not found."));
-        if (!"ADMIN".equalsIgnoreCase(user.getRole())) {
-            throw new HttpResponseException(403, "Forbidden: only database administrators can edit politician profiles.");
-        }
+        return principal.getUserId();
     }
 }

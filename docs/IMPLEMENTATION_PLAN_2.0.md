@@ -126,7 +126,7 @@ graph TD
    - [SecurityConfig.java](file:///c:/Users/Si-Mon/Documents/Projecting/Mock/PolitikApp/backend/src/main/java/com/politikapp/backend/config/SecurityConfig.java): Change `POST /api/submissions` to `authenticated()`.
    - [EditSubmissionController.java](file:///c:/Users/Si-Mon/Documents/Projecting/Mock/PolitikApp/backend/src/main/java/com/politikapp/backend/module1/controller/EditSubmissionController.java): Enforce `principal.getUserId()` as the sole author; remove fallback to `payload.contributorId()`.
 4. **Remove Plaintext Credential Fallbacks**:
-   - [application-supabase.properties](file:///c:/Users/Si-Mon/Documents/Projecting/Mock/PolitikApp/backend/src/main/resources/application-supabase.properties): Remove hardcoded fallback password (`Taptone2025!`).
+   - [application-supabase.properties](file:///c:/Users/Si-Mon/Documents/Projecting/Mock/PolitikApp/backend/src/main/resources/application-supabase.properties): Remove hardcoded fallback password (`[SUPABASE_DATABASE_PASSWORD]`).
 5. **Security Response Headers**:
    - Configure `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`.
 

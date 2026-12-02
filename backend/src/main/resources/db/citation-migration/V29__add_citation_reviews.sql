@@ -16,3 +16,14 @@ create table public.citation_reviews (
     ))
 );
 alter table public.citation_reviews enable row level security;
+revoke all on public.citation_reviews from public;
+
+do $$
+declare
+    api_role text;
+begin
+    for api_role in select rolname from pg_roles where rolname in ('anon', 'authenticated', 'service_role')
+    loop
+        execute format('revoke all on public.citation_reviews from %I', api_role);
+    end loop;
+end $$;

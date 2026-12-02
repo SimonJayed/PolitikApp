@@ -101,6 +101,20 @@ class LegislativeAccountabilityIntegrationTests {
         mvc.perform(put(manage + "/" + id).header("Authorization", admin)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(article))).andExpect(status().isOk());
         mvc.perform(get(publicPath + "/" + id)).andExpect(status().isOk());
+        String logs = "/api/admin/activity-logs";
+        String history = mvc.perform(get(logs).param("search", id).param("category", "POLITICIAN_PROFILE")
+                        .header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(4))
+                .andExpect(jsonPath("$.content[0].action").value("RESTORE_RECORD"))
+                .andExpect(jsonPath("$.content[1].action").value("WITHDRAW_RECORD"))
+                .andExpect(jsonPath("$.content[2].action").value("VERIFY_RECORD"))
+                .andExpect(jsonPath("$.content[3].action").value("ADD_RECORD"))
+                .andReturn().getResponse().getContentAsString();
+        String logId = json.readTree(history).path("content").get(2).path("id").asText();
+        mvc.perform(get(logs + "/{id}", logId).header("Authorization", admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.previousValues['Verification status']").value("PENDING_VERIFICATION"))
+                .andExpect(jsonPath("$.updatedValues['Verification status']").value("VERIFIED"));
     }
 
     @Test

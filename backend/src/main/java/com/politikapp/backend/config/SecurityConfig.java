@@ -53,6 +53,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers("/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/admin/activity-logs", "/api/admin/activity-logs/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/activity-logs", "/api/admin/activity-logs/**").denyAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/reputation/**", "/api/module3/**").hasRole("ADMIN")
                         .requestMatchers("/api/challenges/**", "/api/moderation/appeal").denyAll()

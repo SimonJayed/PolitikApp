@@ -1,5 +1,9 @@
 package com.politikapp.backend.congress;
 
+import static com.politikapp.backend.audit.AdminActivityLogService.Action.*;
+import static com.politikapp.backend.audit.AdminActivityLogService.timelineValues;
+
+import com.politikapp.backend.audit.AdminActivityLogService;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.dto.CreatePoliticianRequest;
 import com.politikapp.backend.politician.entity.TimelineEntry;
@@ -12,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -28,14 +33,17 @@ public class CongressProfileService {
     private final PoliticianRepository politicians;
     private final PoliticianService politicianService;
     private final TimelineEntryRepository timelines;
+    private final AdminActivityLogService audit;
 
     public CongressProfileService(CongressStore store, JdbcTemplate jdbc, PoliticianRepository politicians,
-                                  PoliticianService politicianService, TimelineEntryRepository timelines) {
+                                  PoliticianService politicianService, TimelineEntryRepository timelines,
+                                  AdminActivityLogService audit) {
         this.store = store;
         this.jdbc = jdbc;
         this.politicians = politicians;
         this.politicianService = politicianService;
         this.timelines = timelines;
+        this.audit = audit;
     }
 
     public List<MatchCandidate> matchCandidates() {
@@ -62,7 +70,7 @@ public class CongressProfileService {
     }
 
     @Transactional
-    public UUID link(String personId, UUID politicianId, String evidenceUrl, String verificationNotes) {
+    public UUID link(String personId, UUID politicianId, String evidenceUrl, String verificationNotes, UUID adminId) {
         lockPerson(personId);
         var profile = politicians.findById(politicianId)
                 .orElseThrow(() -> new HttpResponseException(404, "Politician not found."));
@@ -81,13 +89,13 @@ public class CongressProfileService {
             evidence.setSourceUrl(evidenceUrl.trim());
             evidence.setVerificationNotes(verificationNotes.trim());
             evidence.setPublicationStatus("DRAFT");
-            timelines.save(evidence);
+            audit.recordTimeline(adminId, ADD_RECORD, timelines.save(evidence), null);
         }
         return linked;
     }
 
     @Transactional
-    public UUID create(String personId, CreatePoliticianRequest request) {
+    public UUID create(String personId, CreatePoliticianRequest request, UUID adminId) {
         lockPerson(personId);
         var person = store.get(personId);
         if (!person.path("politicianId").isNull()) return UUID.fromString(person.path("politicianId").asText());
@@ -98,13 +106,13 @@ public class CongressProfileService {
         if (politicians.findAllByOrderByFullNameAsc().stream().anyMatch(p -> normalize(p.getFullName()).equals(name))) {
             throw new HttpResponseException(409, "A politician with this name exists. Review and link the existing profile instead.");
         }
-        UUID id = politicianService.createPolitician(request).politicianId();
+        UUID id = politicianService.createPolitician(request, adminId).politicianId();
         politicians.flush();
         return attach(personId, id);
     }
 
     @Transactional
-    public UUID draftBill(String billId, String personId) {
+    public UUID draftBill(String billId, String personId, UUID adminId) {
         lockPerson(personId);
         var person = store.get(personId);
         var bill = store.get(billId);
@@ -142,12 +150,12 @@ public class CongressProfileService {
         timeline.setSourceUrl(bill.path("source_urls").get(0).asText());
         timeline.setVerificationNotes("Imported from BetterGovPH Open Congress. Review original documents, reported status and authorship before publication. Filing is not enactment.");
         timeline.setPublicationStatus("DRAFT");
-        timelines.save(timeline);
+        audit.recordTimeline(adminId, ADD_RECORD, timelines.save(timeline), null);
         return timelineId;
     }
 
     @Transactional
-    public UUID draftMembership(String personId, int index) {
+    public UUID draftMembership(String personId, int index, UUID adminId) {
         lockPerson(personId);
         var person = store.get(personId);
         if (person.path("politicianId").isNull()) throw new HttpResponseException(409, "Link this source person to a politician first.");
@@ -181,7 +189,9 @@ public class CongressProfileService {
         draft.setSummary("Source reports " + position + " membership in the " + chamber + " of Congress " + congress + ". Exact personal term dates require verification.");
         draft.setVerificationNotes("Source claim pending independent official verification.");
         draft.setPublicationStatus("DRAFT");
-        return timelines.save(draft).getTimelineId();
+        TimelineEntry saved = timelines.save(draft);
+        audit.recordTimeline(adminId, ADD_RECORD, saved, null);
+        return saved.getTimelineId();
     }
 
     @Transactional(readOnly = true)
@@ -194,7 +204,7 @@ public class CongressProfileService {
     @Transactional
     public TimelineEntry publishDraft(UUID timelineId, String sourceUrl, String notes, String verifiedStatus,
                                       String summary, UUID adminId) {
-        TimelineEntry draft = timelines.findById(timelineId)
+        TimelineEntry draft = timelines.findForAdminChange(timelineId)
                 .orElseThrow(() -> new HttpResponseException(404, "Congress draft not found."));
         if (!"DRAFT".equals(draft.getPublicationStatus()) || draft.getActionDetails() == null
                 || !draft.getActionDetails().containsKey("openCongressId")) {
@@ -211,6 +221,7 @@ public class CongressProfileService {
             throw new HttpResponseException(400, "Describe the status supported by the official record.");
         }
         if (summary == null || summary.isBlank()) throw new HttpResponseException(400, "Reviewed summary is required.");
+        var before = timelineValues(draft);
         Map<String, Object> details = new LinkedHashMap<>(draft.getActionDetails());
         details.put("verifiedStatus", verifiedStatus.trim());
         details.put("verifiedByAdminId", adminId.toString());
@@ -220,13 +231,15 @@ public class CongressProfileService {
         draft.setSummary(summary.trim());
         draft.setVerificationNotes(notes.trim());
         draft.setPublicationStatus("PUBLISHED");
-        return timelines.save(draft);
+        TimelineEntry saved = timelines.save(draft);
+        audit.recordTimeline(adminId, VERIFY_RECORD, saved, before);
+        return saved;
     }
 
     @Transactional
     public TimelineEntry updatePublished(UUID timelineId, String sourceUrl, String notes,
                                          String verifiedStatus, String summary, UUID adminId) {
-        TimelineEntry entry = timelines.findById(timelineId)
+        TimelineEntry entry = timelines.findForAdminChange(timelineId)
                 .orElseThrow(() -> new HttpResponseException(404, "Congress record not found."));
         if (!"PUBLISHED".equals(entry.getPublicationStatus()) || entry.getActionDetails() == null
                 || !entry.getActionDetails().containsKey("openCongressId") || entry.getIsHidden()) {
@@ -236,6 +249,11 @@ public class CongressProfileService {
         if (verifiedStatus == null || verifiedStatus.isBlank() || summary == null || summary.isBlank()) {
             throw new HttpResponseException(400, "Reviewed status and summary are required.");
         }
+        if (Objects.equals(entry.getActionDetails().get("verifiedStatus"), verifiedStatus.trim())
+                && Objects.equals(entry.getSourceUrl(), sourceUrl.trim())
+                && Objects.equals(entry.getVerificationNotes(), notes.trim())
+                && Objects.equals(entry.getSummary(), summary.trim())) return entry;
+        var before = timelineValues(entry);
         Map<String, Object> details = new LinkedHashMap<>(entry.getActionDetails());
         details.put("verifiedStatus", verifiedStatus.trim());
         details.put("verifiedByAdminId", adminId.toString());
@@ -244,7 +262,9 @@ public class CongressProfileService {
         entry.setSourceUrl(sourceUrl.trim());
         entry.setVerificationNotes(notes.trim());
         entry.setSummary(summary.trim());
-        return timelines.save(entry);
+        TimelineEntry saved = timelines.save(entry);
+        audit.recordTimeline(adminId, UPDATE_RECORD, saved, before);
+        return saved;
     }
 
     private void lockPerson(String personId) {

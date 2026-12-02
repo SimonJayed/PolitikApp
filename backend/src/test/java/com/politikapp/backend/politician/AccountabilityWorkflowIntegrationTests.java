@@ -84,6 +84,63 @@ class AccountabilityWorkflowIntegrationTests {
                 .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/admin/curation/metrics").header("Authorization", "Bearer " + token("CONTRIBUTOR"))
                 .contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isForbidden());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(delete("/api/admin/curation/metrics/{id}", timeline)
+                    .header("Authorization", "Bearer " + admin)).andExpect(status().isNoContent());
+        }
+        String base = "/api/admin/activity-logs";
+        String logs = mvc.perform(get(base).param("search", timeline).param("category", "POLITICIAN_PROFILE")
+                        .header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].category").value("POLITICIAN_PROFILE"))
+                .andExpect(jsonPath("$.content[0].action").value("REMOVE_RECORD"))
+                .andExpect(jsonPath("$.content[1].action").value("UPDATE_RECORD"))
+                .andExpect(jsonPath("$.content[2].action").value("ADD_RECORD"))
+                .andReturn().getResponse().getContentAsString();
+        String updateLog = json.readTree(logs).path("content").get(1).path("id").asText();
+        mvc.perform(get(base + "/{id}", updateLog).header("Authorization", "Bearer " + admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.previousValues['Allocation amount']").value(500))
+                .andExpect(jsonPath("$.updatedValues['Allocation amount']").value(600))
+                .andExpect(jsonPath("$.updatedValues['Source citation']").value("[redacted]"));
+    }
+
+    @Test
+    void profileChangesAndCitationReviewsAppearUnderPoliticianProfileActivity() throws Exception {
+        String accessToken = token("ADMIN");
+        String admin = "Bearer " + accessToken;
+        String id = profile(accessToken, "SENATOR");
+        String name = "TC-306 profile " + id;
+        String body = json.writeValueAsString(Map.of("fullName", name, "position", "SENATOR", "jurisdiction", "NATIONAL"));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(put("/api/politicians/{id}", id).header("Authorization", admin)
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
+        }
+        String citationUrl = "/api/admin/citation-reviews";
+        String candidate = mvc.perform(get(citationUrl).param("recordId", id).header("Authorization", admin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var review = json.createObjectNode().put("status", "VERIFIED").put("sourceOrganization", "Test source")
+                .put("verificationNotes", "Private test evidence").put("sourceUrl", "https://www.senate.gov.ph/source")
+                .put("recordUpdatedAt", json.readTree(candidate).path("records").get(0).path("recordUpdatedAt").asText());
+        mvc.perform(put(citationUrl + "/PROFILE/{id}", id).header("Authorization", admin)
+                .contentType(MediaType.APPLICATION_JSON).content(review.toString())).andExpect(status().isOk());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(delete("/api/politicians/{id}", id).header("Authorization", admin)).andExpect(status().isNoContent());
+        }
+        String path = "/api/admin/activity-logs";
+        String logs = mvc.perform(get(path).param("search", id).param("category", "POLITICIAN_PROFILE")
+                        .header("Authorization", admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(4))
+                .andExpect(jsonPath("$.content[0].action").value("ARCHIVE_PROFILE"))
+                .andExpect(jsonPath("$.content[1].action").value("VERIFY_RECORD"))
+                .andExpect(jsonPath("$.content[2].actionLabel").value("Edited politician profile"))
+                .andExpect(jsonPath("$.content[3].action").value("CREATE_PROFILE"))
+                .andExpect(jsonPath("$.totals.politicianProfile").value(org.hamcrest.Matchers.greaterThanOrEqualTo(4)))
+                .andReturn().getResponse().getContentAsString();
+        String update = json.readTree(logs).path("content").get(2).path("id").asText();
+        mvc.perform(get(path + "/{id}", update).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.activity.category").value("POLITICIAN_PROFILE"))
+                .andExpect(jsonPath("$.updatedValues.Name").value(name));
     }
 
     @Test
@@ -141,6 +198,9 @@ class AccountabilityWorkflowIntegrationTests {
         mvc.perform(get(base).param("type", "TIMELINE").param("status", "VERIFIED").param("limit", "1")
                 .header("Authorization", "Bearer " + admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.records[0].id").value(recordId));
+        mvc.perform(get("/api/admin/activity-logs").param("action", "VERIFY_RECORD").param("search", recordId)
+                        .header("Authorization", adminHeader)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(delete("/api/admin/curation/metrics/{id}", recordId).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isNoContent());
         mvc.perform(get(reviews)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));

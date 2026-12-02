@@ -1,13 +1,19 @@
 package com.politikapp.backend.politician.repository;
 
 import com.politikapp.backend.politician.entity.Politician;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 public interface PoliticianRepository extends JpaRepository<Politician, UUID> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Politician p where p.politicianId = :id")
+    Optional<Politician> findForAdminChange(UUID id);
+
     @Query("""
             select p from Politician p
             where (p.status is null or p.status <> 'ARCHIVED') and (

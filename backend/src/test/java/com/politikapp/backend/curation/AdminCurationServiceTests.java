@@ -1,5 +1,6 @@
 package com.politikapp.backend.curation;
 
+import com.politikapp.backend.audit.AdminActivityLogService;
 import com.politikapp.backend.curation.dto.AdminCurationDtos.AdjudicationQueueCardResponse;
 import com.politikapp.backend.curation.dto.AdminCurationSummaryResponse;
 import com.politikapp.backend.curation.entity.ModerationQueue;
@@ -47,7 +48,8 @@ class AdminCurationServiceTests {
                 politicianRepository,
                 submissionRepository,
                 timelineEntryRepository,
-                moderationQueueRepository
+                moderationQueueRepository,
+                mock(AdminActivityLogService.class)
         );
     }
 

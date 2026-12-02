@@ -1,11 +1,19 @@
 package com.politikapp.backend.accomplishment;
 
+import static com.politikapp.backend.audit.AdminActivityLogService.Action.*;
+import static com.politikapp.backend.audit.AdminActivityLogService.privateValue;
+
 import com.politikapp.backend.accomplishment.AccomplishmentDtos.*;
+import com.politikapp.backend.audit.AdminActivityLogService;
+import com.politikapp.backend.audit.AdminActivityLogService.Action;
+import com.politikapp.backend.audit.AdminActivityLogService.RecordType;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.repository.PoliticianRepository;
 import com.politikapp.backend.submission.service.SourceValidationService;
 import com.politikapp.backend.submission.service.CitationUrls;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,12 +24,14 @@ public class AccomplishmentService {
     private final AccomplishmentRepository accomplishments;
     private final PoliticianRepository politicians;
     private final SourceValidationService sources;
+    private final AdminActivityLogService audit;
 
     public AccomplishmentService(AccomplishmentRepository accomplishments, PoliticianRepository politicians,
-            SourceValidationService sources) {
+            SourceValidationService sources, AdminActivityLogService audit) {
         this.accomplishments = accomplishments;
         this.politicians = politicians;
         this.sources = sources;
+        this.audit = audit;
     }
 
     public List<Response> list(UUID politicianId, boolean includeHidden) {
@@ -39,28 +49,57 @@ public class AccomplishmentService {
     }
 
     @Transactional
-    public Response create(UUID politicianId, UpsertRequest request) {
+    public Response create(UUID politicianId, UpsertRequest request, UUID adminId) {
         requirePolitician(politicianId);
         var entry = new Accomplishment();
         entry.setPoliticianId(politicianId);
         apply(entry, request);
-        return Response.from(accomplishments.saveAndFlush(entry));
+        var saved = accomplishments.saveAndFlush(entry);
+        log(adminId, ADD_RECORD, saved, null);
+        return Response.from(saved);
     }
 
     @Transactional
-    public Response update(UUID politicianId, UUID id, UpsertRequest request) {
+    public Response update(UUID politicianId, UUID id, UpsertRequest request, UUID adminId) {
         requirePolitician(politicianId);
         var entry = managedRecord(politicianId, id);
+        var before = values(entry);
+        boolean wasVisible = entry.isVisible();
         apply(entry, request);
-        return Response.from(accomplishments.saveAndFlush(entry));
+        var saved = accomplishments.saveAndFlush(entry);
+        Action action = wasVisible == saved.isVisible() ? UPDATE_RECORD
+                : saved.isVisible() ? RESTORE_RECORD : REMOVE_RECORD;
+        log(adminId, action, saved, before);
+        return Response.from(saved);
     }
 
     @Transactional
-    public void hide(UUID politicianId, UUID id) {
+    public void hide(UUID politicianId, UUID id, UUID adminId) {
         requirePolitician(politicianId);
         var entry = managedRecord(politicianId, id);
+        if (!entry.isVisible()) return;
+        var before = values(entry);
         entry.setVisible(false);
         accomplishments.saveAndFlush(entry);
+        log(adminId, REMOVE_RECORD, entry, before);
+    }
+
+    private void log(UUID adminId, Action action, Accomplishment entry, Map<String, Object> before) {
+        audit.record(audit.requireAdmin(adminId), action, RecordType.ACCOMPLISHMENT, entry.getAccomplishmentId(),
+                entry.getTitle(), null, before, values(entry));
+    }
+
+    private static Map<String, Object> values(Accomplishment entry) {
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("Politician ID", entry.getPoliticianId());
+        fields.put("Title", entry.getTitle());
+        fields.put("Description", entry.getDescription());
+        fields.put("Date", entry.getAccomplishmentDate());
+        fields.put("Year", entry.getAccomplishmentYear());
+        fields.put("Category", entry.getCategory());
+        fields.put("Source citation", privateValue(entry.getSourceUrl()));
+        fields.put("Visible", entry.isVisible());
+        return fields;
     }
 
     private Accomplishment managedRecord(UUID politicianId, UUID id) {

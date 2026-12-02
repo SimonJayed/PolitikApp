@@ -76,10 +76,10 @@ class LegislativeAccountabilityController {
     @DeleteMapping(ADMIN + "/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     ResponseEntity<Void> withdraw(@PathVariable UUID politicianId, @PathVariable UUID id,
-            @RequestParam(required = false) Long revision) {
+            @RequestParam(required = false) Long revision, @AuthenticationPrincipal AuthPrincipal principal) {
         requireEnabled();
         if (revision == null || revision < 0) throw new HttpResponseException(400, "Include a valid record revision.");
-        service.withdraw(politicianId, id, revision);
+        service.withdraw(politicianId, id, revision, admin(principal));
         return ResponseEntity.noContent().build();
     }
 

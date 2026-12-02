@@ -1,6 +1,8 @@
 package com.politikapp.backend.congress;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.politikapp.backend.auth.security.AuthPrincipal;
+import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.dto.CreatePoliticianRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -10,6 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -125,40 +128,48 @@ public class CongressController {
     }
 
     @PostMapping("/people/{id}/link")
-    public Map<String, UUID> link(@PathVariable String id, @Valid @RequestBody LinkRequest request) {
-        return Map.of("politicianId", profiles.link(id, request.politicianId(), request.evidenceUrl(), request.verificationNotes()));
+    public Map<String, UUID> link(@PathVariable String id, @Valid @RequestBody LinkRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return Map.of("politicianId", profiles.link(id, request.politicianId(), request.evidenceUrl(),
+                request.verificationNotes(), adminId(principal)));
     }
 
     @PostMapping("/people/{id}/politician")
-    public Map<String, UUID> create(@PathVariable String id, @Valid @RequestBody CreatePoliticianRequest request) {
-        return Map.of("politicianId", profiles.create(id, request));
+    public Map<String, UUID> create(@PathVariable String id, @Valid @RequestBody CreatePoliticianRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return Map.of("politicianId", profiles.create(id, request, adminId(principal)));
     }
 
     @PostMapping("/bills/{id}/timeline-draft")
-    public Map<String, UUID> draft(@PathVariable String id, @Valid @RequestBody DraftRequest request) {
-        return Map.of("timelineId", profiles.draftBill(id, request.personId()));
+    public Map<String, UUID> draft(@PathVariable String id, @Valid @RequestBody DraftRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return Map.of("timelineId", profiles.draftBill(id, request.personId(), adminId(principal)));
     }
 
     @PostMapping("/people/{id}/memberships/{index}/timeline-draft")
-    public Map<String, UUID> draftMembership(@PathVariable String id, @PathVariable int index) {
-        return Map.of("timelineId", profiles.draftMembership(id, index));
+    public Map<String, UUID> draftMembership(@PathVariable String id, @PathVariable int index,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return Map.of("timelineId", profiles.draftMembership(id, index, adminId(principal)));
     }
 
     @PostMapping("/drafts/{id}/publish")
     public com.politikapp.backend.politician.entity.TimelineEntry publishDraft(@PathVariable UUID id,
             @Valid @RequestBody PublishDraftRequest request,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal com.politikapp.backend.auth.security.AuthPrincipal principal) {
-        if (principal == null) throw new com.politikapp.backend.common.HttpResponseException(401, "Authentication required.");
+            @AuthenticationPrincipal AuthPrincipal principal) {
         return profiles.publishDraft(id, request.sourceUrl(), request.verificationNotes(),
-                request.verifiedStatus(), request.summary(), principal.getUserId());
+                request.verifiedStatus(), request.summary(), adminId(principal));
     }
 
     @PutMapping("/records/{id}/verification")
     public com.politikapp.backend.politician.entity.TimelineEntry updatePublished(@PathVariable UUID id,
             @Valid @RequestBody PublishDraftRequest request,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal com.politikapp.backend.auth.security.AuthPrincipal principal) {
-        if (principal == null) throw new com.politikapp.backend.common.HttpResponseException(401, "Authentication required.");
+            @AuthenticationPrincipal AuthPrincipal principal) {
         return profiles.updatePublished(id, request.sourceUrl(), request.verificationNotes(),
-                request.verifiedStatus(), request.summary(), principal.getUserId());
+                request.verifiedStatus(), request.summary(), adminId(principal));
+    }
+
+    private static UUID adminId(AuthPrincipal principal) {
+        if (principal == null) throw new HttpResponseException(401, "Authentication required.");
+        return principal.getUserId();
     }
 }

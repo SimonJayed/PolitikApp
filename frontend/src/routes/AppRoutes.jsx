@@ -3,6 +3,7 @@ import ModerationPanel from '../components/ModerationPanel'
 import RestrictedModerationAccess from '../components/moderation/RestrictedModerationAccess'
 import OpenCongress from '../pages/OpenCongress/OpenCongress'
 import AdminNews from '../pages/AdminNews/AdminNews'
+import AdminActivityLogs from '../pages/AdminNews/AdminActivityLogs'
 import Account from '../pages/Account/Account'
 import Authentication from '../pages/Authentication/Authentication'
 import ComparisonPanel from '../pages/Compare/Compare'
@@ -208,6 +209,12 @@ export default function AppRoutes({
     return currentRole === 'ADMIN'
       ? <AdminNews token={token} user={activeUser} politicians={politiciansState.data} />
       : <Dashboard onNavigate={navigateTo} onOpenProfile={openPoliticianProfile} politicians={politiciansState.data} user={activeUser} />
+  }
+
+  if (activeView === 'adminActivityLogs') {
+    return isAuthenticated && currentRole === 'ADMIN' && token
+      ? <AdminActivityLogs token={token} />
+      : null
   }
 
   if (activeView === 'account') {

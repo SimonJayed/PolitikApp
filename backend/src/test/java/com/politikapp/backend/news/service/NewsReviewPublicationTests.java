@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.politikapp.backend.auth.entity.AuthUser;
+import com.politikapp.backend.audit.AdminActivityLogService;
 import com.politikapp.backend.auth.repository.AuthUserRepository;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.news.entity.NewsArticle;
@@ -41,7 +42,7 @@ class NewsReviewPublicationTests {
         when(articles.findByIdAndStatus(articleId, "PUBLISHED")).thenAnswer(call ->
                 "PUBLISHED".equals(article.getStatus()) ? Optional.of(article) : Optional.empty());
         var review = new AdminNewsService(articles, mock(GovernmentSourceRepository.class),
-                mock(NewsAuditLogRepository.class), users, mapper, mock(NewsAiService.class),
+                new AdminActivityLogService(mock(NewsAuditLogRepository.class), users), mapper, mock(NewsAiService.class),
                 mock(ApprovedSourceClient.class), mock(PoliticianRepository.class));
         var publicNews = new NewsService(articles, mock(NewsCommentRepository.class),
                 mock(CommentVoteRepository.class), mock(SavedPostRepository.class), users, mapper);
@@ -66,7 +67,7 @@ class NewsReviewPublicationTests {
         article.setAiSummary("Manually entered text is not verified full article content.");
         when(articles.findForReview(article.getId())).thenReturn(Optional.of(article));
         var review = new AdminNewsService(articles, mock(GovernmentSourceRepository.class),
-                mock(NewsAuditLogRepository.class), mock(AuthUserRepository.class), mock(NewsMapper.class),
+                mock(AdminActivityLogService.class), mock(NewsMapper.class),
                 mock(NewsAiService.class), mock(ApprovedSourceClient.class), mock(PoliticianRepository.class));
 
         assertThrows(HttpResponseException.class, () -> review.approve(article.getId(), UUID.randomUUID()));
@@ -107,7 +108,7 @@ class NewsReviewPublicationTests {
             return null;
         }).when(aiService).processArticle(any(NewsArticle.class));
         var review = new AdminNewsService(articles, mock(GovernmentSourceRepository.class),
-                mock(NewsAuditLogRepository.class), users, mapper, aiService,
+                new AdminActivityLogService(mock(NewsAuditLogRepository.class), users), mapper, aiService,
                 mock(ApprovedSourceClient.class), mock(PoliticianRepository.class));
 
         review.processAi(articleId, adminId);

@@ -3,6 +3,7 @@ package com.politikapp.backend.congress;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.politikapp.backend.audit.AdminActivityLogService;
 import com.politikapp.backend.politician.entity.TimelineEntry;
 import com.politikapp.backend.politician.repository.TimelineEntryRepository;
 import java.util.List;
@@ -38,7 +39,7 @@ class CongressPublicServiceTests {
         bill("other-author", 20, "other", "AUTHORED_BY");
         timelines = mock(TimelineEntryRepository.class);
         when(timelines.findActiveEntries(selected, "PUBLISHED")).thenReturn(List.of());
-        service = new CongressPublicService(jdbc, new ObjectMapper(), timelines);
+        service = new CongressPublicService(jdbc, new ObjectMapper(), timelines, mock(AdminActivityLogService.class));
     }
 
     private void bill(String id, int congress, String person, String relationship) {

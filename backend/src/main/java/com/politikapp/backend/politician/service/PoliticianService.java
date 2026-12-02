@@ -1,5 +1,10 @@
 package com.politikapp.backend.politician.service;
 
+import static com.politikapp.backend.audit.AdminActivityLogService.Action.*;
+import static com.politikapp.backend.audit.AdminActivityLogService.RecordType.POLITICIAN_PROFILE;
+import static com.politikapp.backend.audit.AdminActivityLogService.privateValue;
+
+import com.politikapp.backend.audit.AdminActivityLogService;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.dto.CreatePoliticianRequest;
 import com.politikapp.backend.politician.dto.PoliticianResponse;
@@ -9,6 +14,7 @@ import com.politikapp.backend.politician.repository.PoliticianRepository;
 import com.politikapp.backend.submission.entity.ProfileEditSubmission;
 import com.politikapp.backend.submission.repository.ProfileEditSubmissionRepository;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,15 +29,18 @@ public class PoliticianService {
     private final PoliticianRepository politicianRepository;
     private final PoliticianMapper politicianMapper;
     private final ProfileEditSubmissionRepository submissionRepository;
+    private final AdminActivityLogService audit;
 
     public PoliticianService(
             PoliticianRepository politicianRepository,
             PoliticianMapper politicianMapper,
-            ProfileEditSubmissionRepository submissionRepository
+            ProfileEditSubmissionRepository submissionRepository,
+            AdminActivityLogService audit
     ) {
         this.politicianRepository = politicianRepository;
         this.politicianMapper = politicianMapper;
         this.submissionRepository = submissionRepository;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -73,11 +82,16 @@ public class PoliticianService {
     }
 
     @Transactional
-    public void archivePolitician(UUID id) {
-        Politician politician = politicianRepository.findById(id)
+    public void archivePolitician(UUID id, UUID adminId) {
+        var admin = audit.requireAdmin(adminId);
+        Politician politician = politicianRepository.findForAdminChange(id)
                 .orElseThrow(() -> new HttpResponseException(404, "Politician not found."));
+        if ("ARCHIVED".equals(politician.getStatus())) return;
+        var before = profileValues(politician);
         politician.setStatus("ARCHIVED");
         politicianRepository.save(politician);
+        audit.record(admin, ARCHIVE_PROFILE, POLITICIAN_PROFILE, id, politician.getFullName(), null,
+                before, profileValues(politician));
     }
 
     private List<PoliticianResponse> mapPoliticiansWithSubmissions(List<Politician> politicians) {
@@ -100,10 +114,12 @@ public class PoliticianService {
     }
 
     @Transactional
-    public PoliticianResponse updatePolitician(UUID politicianId, UpdatePoliticianRequest updates) {
-        Politician politician = politicianRepository.findById(politicianId)
+    public PoliticianResponse updatePolitician(UUID politicianId, UpdatePoliticianRequest updates, UUID adminId) {
+        var admin = audit.requireAdmin(adminId);
+        Politician politician = politicianRepository.findForAdminChange(politicianId)
                 .orElseThrow(() -> new HttpResponseException(404, "Not Found: Politician record does not exist."));
 
+        var before = profileValues(politician);
         politician.setFullName(updates.fullName());
         if (!"CONGRESS_DATASET".equals(politician.getProfileOrigin())
                 && (updates.position()==null || updates.position().isBlank()
@@ -117,11 +133,14 @@ public class PoliticianService {
         politician.setBiography(updates.biography());
 
         Politician saved = politicianRepository.save(politician);
+        audit.record(admin, UPDATE_PROFILE, POLITICIAN_PROFILE, politicianId, saved.getFullName(), null,
+                before, profileValues(saved));
         return politicianMapper.toResponse(saved);
     }
 
     @Transactional
-    public PoliticianResponse createPolitician(CreatePoliticianRequest request) {
+    public PoliticianResponse createPolitician(CreatePoliticianRequest request, UUID adminId) {
+        var admin = audit.requireAdmin(adminId);
         if (request.status() != null && !List.of("ACTIVE", "INACTIVE", "ARCHIVED").contains(request.status())) {
             throw new HttpResponseException(400, "Invalid politician status.");
         }
@@ -156,6 +175,22 @@ public class PoliticianService {
         politician.setTermEnd(request.termEnd());
 
         Politician saved = politicianRepository.save(politician);
+        audit.record(admin, CREATE_PROFILE, POLITICIAN_PROFILE, saved.getPoliticianId(), saved.getFullName(), null,
+                null, profileValues(saved));
         return politicianMapper.toResponse(saved);
+    }
+
+    private static Map<String, Object> profileValues(Politician politician) {
+        var values = new LinkedHashMap<String, Object>();
+        values.put("Name", politician.getFullName());
+        values.put("Position", politician.getPosition());
+        values.put("Jurisdiction", politician.getJurisdiction());
+        values.put("Party affiliation", politician.getPartyAffiliation());
+        values.put("Biography", politician.getBiography());
+        values.put("Profile image URL", privateValue(politician.getProfileImageUrl()));
+        values.put("Status", politician.getStatus());
+        values.put("Term start", politician.getTermStart());
+        values.put("Term end", politician.getTermEnd());
+        return values;
     }
 }

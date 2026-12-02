@@ -1,7 +1,11 @@
 package com.politikapp.backend.congress;
 
+import static com.politikapp.backend.audit.AdminActivityLogService.Action.ADD_RECORD;
+import static com.politikapp.backend.audit.AdminActivityLogService.Action.UPDATE_RECORD;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.politikapp.backend.audit.AdminActivityLogService;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.entity.TimelineEntry;
 import com.politikapp.backend.politician.repository.TimelineEntryRepository;
@@ -39,11 +43,14 @@ public class CongressPublicService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final TimelineEntryRepository timelines;
+    private final AdminActivityLogService audit;
 
-    public CongressPublicService(JdbcTemplate jdbc, ObjectMapper json, TimelineEntryRepository timelines) {
+    public CongressPublicService(JdbcTemplate jdbc, ObjectMapper json, TimelineEntryRepository timelines,
+            AdminActivityLogService audit) {
         this.jdbc = jdbc;
         this.json = json;
         this.timelines = timelines;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -119,10 +126,13 @@ public class CongressPublicService {
 
     @Transactional
     public ApprovalResult approve(UUID politicianId, List<String> selectedKeys, UUID adminId) {
-        requireProfile(politicianId);
         if (selectedKeys == null || selectedKeys.isEmpty() || selectedKeys.size() > 100) {
             throw new HttpResponseException(400, "Select between 1 and 100 source updates.");
         }
+        var profile = jdbc.queryForList(
+                "select politician_id from public.politicians where politician_id=? and status<>'ARCHIVED' for update",
+                UUID.class, politicianId);
+        if (profile.isEmpty()) throw new HttpResponseException(404, "Politician profile not found.");
         Map<String, SourceRecord> available = new HashMap<>();
         for (SourceRecord row : pending(politicianId)) available.put(row.key(), row);
         int approved = 0;
@@ -132,8 +142,10 @@ public class CongressPublicService {
             if (row == null) { already++; continue; }
             UUID timelineId = UUID.nameUUIDFromBytes(("open-congress:source:" + politicianId + ":" + key)
                     .getBytes(StandardCharsets.UTF_8));
-            TimelineEntry entry = timelines.findById(timelineId).orElseGet(TimelineEntry::new);
-            if (entry.getTimelineId() == null || !timelineId.equals(entry.getTimelineId())) entry.setTimelineId(timelineId);
+            var existing = timelines.findForAdminChange(timelineId);
+            TimelineEntry entry = existing.orElseGet(TimelineEntry::new);
+            var before = existing.map(AdminActivityLogService::timelineValues).orElse(null);
+            entry.setTimelineId(timelineId);
             entry.setPoliticianId(politicianId);
             entry.setCategoryTag("LEGISLATION");
             entry.setActionIdentifier("MEMBERSHIP".equals(row.type()) ? "CONGRESSIONAL_MEMBERSHIP" : "SPONSORED_LEGISLATION");
@@ -159,7 +171,7 @@ public class CongressPublicService {
             details.put("history", row.history());
             entry.setActionDetails(details);
             entry.setPublicationStatus("PUBLISHED");
-            timelines.save(entry);
+            audit.recordTimeline(adminId, before == null ? ADD_RECORD : UPDATE_RECORD, timelines.save(entry), before);
             approved++;
         }
         return new ApprovalResult(approved, already);

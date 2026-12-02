@@ -1,7 +1,12 @@
 package com.politikapp.backend.news.service;
 
+import static com.politikapp.backend.audit.AdminActivityLogService.Action.*;
+import static com.politikapp.backend.audit.AdminActivityLogService.privateValue;
+
+import com.politikapp.backend.audit.AdminActivityLogService;
+import com.politikapp.backend.audit.AdminActivityLogService.Action;
+import com.politikapp.backend.audit.AdminActivityLogService.RecordType;
 import com.politikapp.backend.auth.entity.AuthUser;
-import com.politikapp.backend.auth.repository.AuthUserRepository;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.news.dto.NewsDtos.AdminNewsSummaryResponse;
 import com.politikapp.backend.news.dto.NewsDtos.NewsArticleResponse;
@@ -10,12 +15,13 @@ import com.politikapp.backend.news.dto.NewsDtos.ReviewArticleRequest;
 import com.politikapp.backend.news.dto.NewsDtos.SourceResponse;
 import com.politikapp.backend.news.entity.GovernmentSource;
 import com.politikapp.backend.news.entity.NewsArticle;
-import com.politikapp.backend.news.entity.NewsAuditLog;
 import com.politikapp.backend.news.repository.GovernmentSourceRepository;
 import com.politikapp.backend.news.repository.NewsArticleRepository;
-import com.politikapp.backend.news.repository.NewsAuditLogRepository;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,8 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class AdminNewsService {
     private final NewsArticleRepository articleRepository;
     private final GovernmentSourceRepository sourceRepository;
-    private final NewsAuditLogRepository auditLogRepository;
-    private final AuthUserRepository userRepository;
+    private final AdminActivityLogService audit;
     private final NewsMapper mapper;
     private final NewsAiService aiService;
     private final ApprovedSourceClient sourceClient;
@@ -43,14 +48,13 @@ public class AdminNewsService {
     public AdminNewsService(
             NewsArticleRepository articleRepository,
             GovernmentSourceRepository sourceRepository,
-            NewsAuditLogRepository auditLogRepository,
-            AuthUserRepository userRepository,
+            AdminActivityLogService audit,
             NewsMapper mapper,
             NewsAiService aiService,
             ApprovedSourceClient sourceClient,
             com.politikapp.backend.politician.repository.PoliticianRepository politicians
     ) {
-        this(articleRepository, sourceRepository, auditLogRepository, userRepository,
+        this(articleRepository, sourceRepository, audit,
                 mapper, aiService, sourceClient, politicians, null);
     }
 
@@ -58,8 +62,7 @@ public class AdminNewsService {
     public AdminNewsService(
             NewsArticleRepository articleRepository,
             GovernmentSourceRepository sourceRepository,
-            NewsAuditLogRepository auditLogRepository,
-            AuthUserRepository userRepository,
+            AdminActivityLogService audit,
             NewsMapper mapper,
             NewsAiService aiService,
             ApprovedSourceClient sourceClient,
@@ -68,8 +71,7 @@ public class AdminNewsService {
     ) {
         this.articleRepository = articleRepository;
         this.sourceRepository = sourceRepository;
-        this.auditLogRepository = auditLogRepository;
-        this.userRepository = userRepository;
+        this.audit = audit;
         this.mapper = mapper;
         this.aiService = aiService;
         this.sourceClient = sourceClient;
@@ -125,7 +127,7 @@ public class AdminNewsService {
         // Prepare a detached snapshot in a short read transaction so the external Gemini call
         // never holds a Postgres row lock or Hikari connection.
         NewsArticle workingCopy = inTransaction(readTx, () -> {
-            admin(adminId);
+            audit.requireAdmin(adminId);
             NewsArticle existing = articleRepository.findById(id)
                     .orElseThrow(() -> new HttpResponseException(404, "News article not found."));
             requireAiEligible(existing);
@@ -135,11 +137,12 @@ public class AdminNewsService {
         aiService.processArticle(workingCopy);
 
         return inTransaction(writeTx, () -> {
-            AuthUser actor = admin(adminId);
+            AuthUser actor = audit.requireAdmin(adminId);
             NewsArticle article = article(id);
             requireAiEligible(article);
+            var before = articleValues(article);
             applyAiOutcome(article, workingCopy);
-            log(article, actor, "PROCESS_AI", "AI processing requested by admin; result=" + article.getAiProcessingStatus());
+            log(article, actor, PROCESS_AI, before);
             return mapper.toArticleResponse(articleRepository.save(article), false);
         });
     }
@@ -237,9 +240,10 @@ public class AdminNewsService {
 
     @Transactional
     public NewsArticleResponse update(UUID id, ReviewArticleRequest request, UUID adminId) {
-        AuthUser actor = admin(adminId);
+        AuthUser actor = audit.requireAdmin(adminId);
         NewsArticle article = article(id);
         requireStatus(article, "PENDING_REVIEW", "APPROVED", "REJECTED", "PUBLISHED", "UNPUBLISHED");
+        var before = articleValues(article);
         if (request.relatedPoliticianIds() != null) {
             var ids = new java.util.HashSet<>(request.relatedPoliticianIds());
             var related = politicians.findAllById(ids);
@@ -251,8 +255,9 @@ public class AdminNewsService {
         if (request.keyPoints() != null) article.setAiKeyPoints(String.join("\n", request.keyPoints()));
         article.setCategory(NewsTopics.category(article));
         article.setReviewNotes(request.reviewNotes());
+        if (Objects.equals(before, articleValues(article))) return mapper.toArticleResponse(article, false);
         invalidateApproval(article);
-        log(article, actor, "UPDATE", "Admin edited news article; fresh approval required.");
+        log(article, actor, UPDATE, before);
         return mapper.toArticleResponse(articleRepository.save(article), false);
     }
 
@@ -268,11 +273,12 @@ public class AdminNewsService {
         if (article.getAiSummary() == null || article.getAiSummary().isBlank()) {
             throw new HttpResponseException(409, "Provide a reviewed summary before approval.");
         }
-        AuthUser admin = admin(adminId);
+        AuthUser admin = audit.requireAdmin(adminId);
+        var before = articleValues(article);
         article.setReviewedBy(admin);
         article.setReviewedAt(Instant.now());
         article.setStatus("APPROVED");
-        log(article, admin, "APPROVE", "Article approved for publication.");
+        log(article, admin, APPROVE, before);
         return mapper.toArticleResponse(articleRepository.save(article), false);
     }
 
@@ -280,13 +286,14 @@ public class AdminNewsService {
     public NewsArticleResponse reject(UUID id, RejectArticleRequest request, UUID adminId) {
         NewsArticle article = article(id);
         requireStatus(article, "PENDING_REVIEW", "APPROVED");
-        AuthUser admin = admin(adminId);
+        AuthUser admin = audit.requireAdmin(adminId);
+        var before = articleValues(article);
         article.setReviewedBy(admin);
         article.setReviewedAt(Instant.now());
         article.setReviewNotes(request.reason());
         article.setStatus("REJECTED");
         article.setPublishedAt(null);
-        log(article, admin, "REJECT", request.reason());
+        log(article, admin, REJECT, before);
         return mapper.toArticleResponse(articleRepository.save(article), false);
     }
 
@@ -300,11 +307,12 @@ public class AdminNewsService {
                 || article.getReviewedAt() == null || article.getReviewedBy() == null) {
             throw new HttpResponseException(409, "Only reviewed articles can be published.");
         }
-        AuthUser admin = admin(adminId);
+        AuthUser admin = audit.requireAdmin(adminId);
+        var before = articleValues(article);
         article.setReviewedAt(article.getReviewedAt() == null ? Instant.now() : article.getReviewedAt());
         article.setPublishedAt(Instant.now());
         article.setStatus("PUBLISHED");
-        log(article, admin, "PUBLISH", "Article published to public feed.");
+        log(article, admin, PUBLISH, before);
         return mapper.toArticleResponse(articleRepository.save(article), false);
     }
 
@@ -314,10 +322,11 @@ public class AdminNewsService {
         if (!"PUBLISHED".equals(article.getStatus())) {
             throw new HttpResponseException(409, "Only published articles can be unpublished.");
         }
-        AuthUser admin = admin(adminId);
+        AuthUser admin = audit.requireAdmin(adminId);
+        var before = articleValues(article);
         article.setStatus("UNPUBLISHED");
         article.setPublishedAt(null);
-        log(article, admin, "UNPUBLISH", "Article removed from public feed.");
+        log(article, admin, UNPUBLISH, before);
         return mapper.toArticleResponse(articleRepository.save(article), false);
     }
 
@@ -333,9 +342,10 @@ public class AdminNewsService {
 
     @Transactional
     public SourceResponse saveSource(UUID id, com.politikapp.backend.news.dto.NewsDtos.SourceRequest request, UUID adminId) {
-        AuthUser actor = admin(adminId);
+        AuthUser actor = audit.requireAdmin(adminId);
         var source = id == null ? new com.politikapp.backend.news.entity.GovernmentSource()
-                : sourceRepository.findById(id).orElseThrow(() -> new HttpResponseException(404, "Source not found."));
+                : sourceRepository.findForAdminChange(id).orElseThrow(() -> new HttpResponseException(404, "Source not found."));
+        var before = id == null ? null : sourceValues(source);
         source.setName(request.name().trim());
         source.setBaseUrl(request.baseUrl().trim());
         source.setFeedUrl(request.feedUrl() == null || request.feedUrl().isBlank() ? null : request.feedUrl().trim());
@@ -351,18 +361,9 @@ public class AdminNewsService {
         }
         source.setActive(request.active());
         sourceRepository.save(source);
-        log(null, actor, "UPDATE_SOURCE", "Source " + source.getId() + " saved; active=" + source.isActive());
+        audit.record(actor, UPDATE_SOURCE, RecordType.NEWS_SOURCE, source.getId(), source.getName(),
+                null, before, sourceValues(source));
         return mapper.toSourceResponse(source);
-    }
-
-    private AuthUser admin(UUID adminId) {
-        if (adminId == null) throw new HttpResponseException(401, "Authentication required.");
-        AuthUser user = userRepository.findById(adminId)
-                .orElseThrow(() -> new HttpResponseException(401, "Account not found."));
-        if (!"ADMIN".equals(user.getRole()) || !"ACTIVE".equals(user.getAccountStatus())) {
-            throw new HttpResponseException(403, "Active administrator access required.");
-        }
-        return user;
     }
 
     private void invalidateApproval(NewsArticle article) {
@@ -372,12 +373,42 @@ public class AdminNewsService {
         article.setPublishedAt(null);
     }
 
-    private void log(NewsArticle article, AuthUser admin, String action, String details) {
-        NewsAuditLog log = new NewsAuditLog();
-        log.setArticle(article);
-        log.setAdmin(admin);
-        log.setAction(action);
-        log.setChangeDetails(details);
-        auditLogRepository.save(log);
+    private void log(NewsArticle article, AuthUser admin, Action action, Map<String, Object> before) {
+        audit.record(admin, action, RecordType.NEWS_ARTICLE, article.getId(), articleTitle(article), article,
+                before, articleValues(article));
+    }
+
+    private static String articleTitle(NewsArticle article) {
+        String title = article.getSuggestedTitle();
+        return title == null || title.isBlank() ? article.getOriginalTitle() : title;
+    }
+
+    private static Map<String, Object> articleValues(NewsArticle article) {
+        var values = new LinkedHashMap<String, Object>();
+        values.put("Headline", articleTitle(article));
+        values.put("Summary", article.getAiSummary());
+        values.put("Key points", article.getAiKeyPoints());
+        values.put("Category", article.getCategory());
+        values.put("Related politician IDs", article.getRelatedPoliticians().stream()
+                .map(politician -> politician.getPoliticianId().toString()).sorted()
+                .collect(java.util.stream.Collectors.joining(", ")));
+        values.put("Review notes", privateValue(article.getReviewNotes()));
+        values.put("Status", article.getStatus());
+        values.put("Reviewed at", article.getReviewedAt());
+        values.put("Reviewer ID", article.getReviewedBy() == null ? null : article.getReviewedBy().getUserId());
+        values.put("Published at", article.getPublishedAt());
+        values.put("AI processing status", article.getAiProcessingStatus());
+        values.put("AI processed at", article.getAiProcessedAt());
+        return values;
+    }
+
+    private static Map<String, Object> sourceValues(GovernmentSource source) {
+        var values = new LinkedHashMap<String, Object>();
+        values.put("Name", source.getName());
+        values.put("Website URL", privateValue(source.getBaseUrl()));
+        values.put("Feed URL", privateValue(source.getFeedUrl()));
+        values.put("Retrieval type", source.getRetrievalType());
+        values.put("Active", source.isActive());
+        return values;
     }
 }

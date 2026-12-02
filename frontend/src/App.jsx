@@ -58,6 +58,7 @@ const actionOptions = [
 const categoryOptions = ['Audit', 'Finance', 'Infrastructure', 'Healthcare', 'Education', 'Governance', 'Labor and Employment', 'Social Welfare', 'Environment', 'Agriculture']
 const guestRestrictedViews = new Set([
   'adminNews',
+  'adminActivityLogs',
   'openCongress',
   'moderation',
   'submit',
@@ -153,7 +154,7 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
     submit: ['Submissions', 'Evidence Submission Console'],
   }[activeView] || ['Dashboard', 'Source-First Profile Aggregator']
 
-  const headerTitleHiddenFor = new Set(['dashboard', 'politicians', 'compare', 'adminNews', 'openCongress', 'submit', 'moderation', 'landing', 'auth', 'profile', 'profileMatrix', 'account'])
+  const headerTitleHiddenFor = new Set(['dashboard', 'politicians', 'compare', 'adminNews', 'adminActivityLogs', 'openCongress', 'submit', 'moderation', 'landing', 'auth', 'profile', 'profileMatrix', 'account'])
   const showHeaderTitles = !headerTitleHiddenFor.has(activeView)
 
   const politicianRequest = useRef(null)
@@ -297,6 +298,7 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
     url.searchParams.delete('politicianId')
     url.hash = ''
     if (viewKey === 'adminNews') url.pathname = '/admin/dashboard'
+    else if (viewKey === 'adminActivityLogs') url.pathname = '/admin/dashboard/activity-logs'
     else if (viewKey === 'politicians') url.pathname = '/politicians'
     else if (viewKey === 'profile' && politicianId) url.pathname = profilePath(politicianId, section)
     else if (viewKey === 'dashboard') url.pathname = newsPath()
@@ -331,7 +333,7 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
       triggerAuthPrompt('preview')
       return
     }
-    if (['adminNews', 'openCongress', 'submit', 'moderation'].includes(viewKey) && currentRole !== 'ADMIN') {
+    if (['adminNews', 'adminActivityLogs', 'openCongress', 'submit', 'moderation'].includes(viewKey) && currentRole !== 'ADMIN') {
       navigateTo('dashboard')
       return
     }
@@ -357,7 +359,7 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
       navigateTo(returnAfterSignIn.current || currentRole !== 'ADMIN' ? 'dashboard' : 'adminNews', null, true)
       return
     }
-    if (isAuthenticated && ['adminNews', 'openCongress'].includes(activeView) && currentRole !== 'ADMIN') {
+    if (isAuthenticated && ['adminNews', 'adminActivityLogs', 'openCongress'].includes(activeView) && currentRole !== 'ADMIN') {
       navigateTo('dashboard', null, true)
     }
   }, [activeView, currentRole, isAuthenticated, navigateTo])

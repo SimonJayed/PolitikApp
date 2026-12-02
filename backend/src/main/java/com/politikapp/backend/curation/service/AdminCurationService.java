@@ -1,5 +1,9 @@
 package com.politikapp.backend.curation.service;
 
+import static com.politikapp.backend.audit.AdminActivityLogService.Action.*;
+import static com.politikapp.backend.audit.AdminActivityLogService.timelineValues;
+
+import com.politikapp.backend.audit.AdminActivityLogService;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.entity.Politician;
 import com.politikapp.backend.submission.entity.ProfileEditSubmission;
@@ -29,6 +33,7 @@ public class AdminCurationService {
     private final ProfileEditSubmissionRepository submissionRepository;
     private final TimelineEntryRepository timelineEntryRepository;
     private final ModerationQueueRepository moderationQueueRepository;
+    private final AdminActivityLogService audit;
 
     private static final String RESOLVED_DISMISSED = "RESOLVED_DISMISSED";
 
@@ -36,12 +41,14 @@ public class AdminCurationService {
             PoliticianRepository politicianRepository,
             ProfileEditSubmissionRepository submissionRepository,
             TimelineEntryRepository timelineEntryRepository,
-            ModerationQueueRepository moderationQueueRepository
+            ModerationQueueRepository moderationQueueRepository,
+            AdminActivityLogService audit
     ) {
         this.politicianRepository = politicianRepository;
         this.submissionRepository = submissionRepository;
         this.timelineEntryRepository = timelineEntryRepository;
         this.moderationQueueRepository = moderationQueueRepository;
+        this.audit = audit;
     }
 
     /**
@@ -69,7 +76,9 @@ public class AdminCurationService {
         submission = submissionRepository.save(submission);
 
         TimelineEntry timeline = TimelineEntry.publishedFrom(submission);
-        return timelineEntryRepository.save(timeline);
+        TimelineEntry saved = timelineEntryRepository.save(timeline);
+        audit.recordTimeline(adminId, ADD_RECORD, saved, null);
+        return saved;
     }
 
     /**
@@ -80,7 +89,7 @@ public class AdminCurationService {
         log.info("Admin {} updating curated metric {}", adminId, timelineId);
         CivicRecordValidation.validate(request);
 
-        TimelineEntry timeline = timelineEntryRepository.findById(timelineId)
+        TimelineEntry timeline = timelineEntryRepository.findForAdminChange(timelineId)
                 .orElseThrow(() -> new HttpResponseException(404, "Timeline entry not found: " + timelineId));
 
         if (timeline.getIsHidden()) throw new HttpResponseException(409, "Hidden records cannot be edited as published records.");
@@ -92,6 +101,7 @@ public class AdminCurationService {
                 || timeline.getActionDetails().containsKey("sourceKey"))) {
             throw new HttpResponseException(409, "Edit imported Congress records through the Congress verification workflow.");
         }
+        var before = timelineValues(timeline);
         timeline.setCategoryTag(request.categoryTag().trim());
         timeline.setActionIdentifier(request.actionIdentifier().trim());
         timeline.setActionDetails(request.actionDetails() != null ? request.actionDetails() : Collections.emptyMap());
@@ -111,7 +121,9 @@ public class AdminCurationService {
             });
         }
 
-        return timelineEntryRepository.save(timeline);
+        TimelineEntry saved = timelineEntryRepository.save(timeline);
+        audit.recordTimeline(adminId, UPDATE_RECORD, saved, before);
+        return saved;
     }
 
     /**
@@ -120,9 +132,11 @@ public class AdminCurationService {
     @Transactional
     public void deleteCuratedMetric(UUID timelineId, UUID adminId, String reason) {
         log.info("Admin {} hiding curated metric {}", adminId, timelineId);
-        TimelineEntry timeline = timelineEntryRepository.findById(timelineId)
+        TimelineEntry timeline = timelineEntryRepository.findForAdminChange(timelineId)
                 .orElseThrow(() -> new HttpResponseException(404, "Timeline entry not found: " + timelineId));
 
+        if (timeline.getIsHidden() && RESOLVED_DISMISSED.equals(timeline.getPublicationStatus())) return;
+        var before = timelineValues(timeline);
         timeline.setIsHidden(true);
         timeline.setPublicationStatus(RESOLVED_DISMISSED);
         timelineEntryRepository.save(timeline);
@@ -135,6 +149,7 @@ public class AdminCurationService {
                 submissionRepository.save(sub);
             });
         }
+        audit.recordTimeline(adminId, REMOVE_RECORD, timeline, before);
     }
 
     /**
@@ -236,8 +251,11 @@ public class AdminCurationService {
             throw new HttpResponseException(422, "Invalid target status: " + targetStatus + ". Allowed: UNDER_REVIEW, RESOLVED_UPHELD, RESOLVED_DISMISSED.");
         }
 
-        ModerationQueue queue = moderationQueueRepository.findById(queueId)
+        ModerationQueue queue = moderationQueueRepository.findForAdminChange(queueId)
                 .orElseThrow(() -> new HttpResponseException(404, "Adjudication queue item not found: " + queueId));
+        if (targetStatus.equals(queue.getQueueStatus()) && "RESOLVED_UPHELD".equals(targetStatus)) {
+            throw new HttpResponseException(409, "This item has already been upheld.");
+        }
 
         ProfileEditSubmission submission = submissionRepository.findById(queue.getSubmissionId())
                 .orElseThrow(() -> new HttpResponseException(404, "Submission record not found: " + queue.getSubmissionId()));
@@ -257,17 +275,20 @@ public class AdminCurationService {
 
             if (queue.getChallengeTargetId() != null) {
                 // Citizen challenge upheld: the target record has proven inaccurate -> hide/archive target timeline entry
-                timelineEntryRepository.findById(queue.getChallengeTargetId()).ifPresent(targetEntry -> {
+                timelineEntryRepository.findForAdminChange(queue.getChallengeTargetId()).ifPresent(targetEntry -> {
+                    if (targetEntry.getIsHidden() && RESOLVED_DISMISSED.equals(targetEntry.getPublicationStatus())) return;
+                    var before = timelineValues(targetEntry);
                     targetEntry.setIsHidden(true);
                     targetEntry.setPublicationStatus("RESOLVED_DISMISSED");
                     targetEntry.setVerificationNotes("Hidden pursuant to upheld Public Challenge " + queue.getQueueId() + ": " + request.adminResolutionNotes());
                     timelineEntryRepository.save(targetEntry);
+                    audit.recordTimeline(adminId, REMOVE_RECORD, targetEntry, before);
                 });
             } else {
                 // Citizen content request upheld: publish it into the live timeline ledger
                 submission.setStatus("PUBLISHED");
                 TimelineEntry timeline = TimelineEntry.publishedFrom(submission);
-                timelineEntryRepository.save(timeline);
+                audit.recordTimeline(adminId, ADD_RECORD, timelineEntryRepository.save(timeline), null);
             }
         } else if ("RESOLVED_DISMISSED".equals(targetStatus)) {
             queue.setResolvedAt(now);

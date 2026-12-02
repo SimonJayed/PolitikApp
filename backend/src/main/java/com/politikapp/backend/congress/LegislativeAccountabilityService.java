@@ -1,7 +1,12 @@
 package com.politikapp.backend.congress;
 
 import static com.politikapp.backend.congress.LegislativeAccountability.*;
+import static com.politikapp.backend.audit.AdminActivityLogService.Action.*;
+import static com.politikapp.backend.audit.AdminActivityLogService.privateValue;
 
+import com.politikapp.backend.audit.AdminActivityLogService;
+import com.politikapp.backend.audit.AdminActivityLogService.Action;
+import com.politikapp.backend.audit.AdminActivityLogService.RecordType;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.repository.PoliticianRepository;
 import com.politikapp.backend.submission.service.CitationUrls;
@@ -11,6 +16,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,10 +45,12 @@ class LegislativeAccountabilityService {
 
     private final JdbcClient jdbc;
     private final PoliticianRepository politicians;
+    private final AdminActivityLogService audit;
 
-    LegislativeAccountabilityService(JdbcClient jdbc, PoliticianRepository politicians) {
+    LegislativeAccountabilityService(JdbcClient jdbc, PoliticianRepository politicians, AdminActivityLogService audit) {
         this.jdbc = jdbc;
         this.politicians = politicians;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -79,7 +87,9 @@ class LegislativeAccountabilityService {
                   :sourceUrl, :status, :notes, :admin, current_timestamp, :key
                 )
                 """).params(values).update();
-        return getAdmin(politician, id);
+        AdminEntry created = getAdmin(politician, id);
+        log(admin, ADD_RECORD, politician, null, created);
+        return created;
     }
 
     @Transactional
@@ -87,6 +97,8 @@ class LegislativeAccountabilityService {
         requirePolitician(politician);
         if (input.revision() == null) throw invalid("Include the record revision when saving a change.");
         var values = values(input, admin);
+        AdminEntry before = getAdmin(politician, id);
+        if (before.revision() != input.revision()) throw staleRecord();
         values.put("id", id);
         values.put("politician", politician);
         values.put("revision", input.revision());
@@ -99,18 +111,56 @@ class LegislativeAccountabilityService {
                 where politician_id=:politician and record_id=:id and revision=:revision
                 """).params(values).update();
         requireChanged(politician, id, changed);
-        return getAdmin(politician, id);
+        AdminEntry after = getAdmin(politician, id);
+        Action action = UPDATE_RECORD;
+        if (before.record().verificationStatus() != Verification.VERIFIED
+                && after.record().verificationStatus() == Verification.VERIFIED) {
+            action = VERIFY_RECORD;
+        } else if (before.withdrawnAt() != null) {
+            action = RESTORE_RECORD;
+        }
+        log(admin, action, politician, before, after);
+        return after;
     }
 
     @Transactional
-    public void withdraw(UUID politician, UUID id, long revision) {
+    public void withdraw(UUID politician, UUID id, long revision, UUID admin) {
         requirePolitician(politician);
+        AdminEntry before = getAdmin(politician, id);
+        if (before.revision() != revision) throw staleRecord();
         int changed = jdbc.sql("""
                 update public.legislative_accountability set withdrawn_at=current_timestamp,
                   updated_at=current_timestamp, revision=revision+1
                 where politician_id=:politician and record_id=:id and revision=:revision and withdrawn_at is null
                 """).param("politician", politician).param("id", id).param("revision", revision).update();
         requireChanged(politician, id, changed);
+        log(admin, WITHDRAW_RECORD, politician, before, getAdmin(politician, id));
+    }
+
+    private void log(UUID admin, Action action, UUID politician, AdminEntry before, AdminEntry after) {
+        Entry record = after.record();
+        String title = record.title() == null ? record.reference() : record.title();
+        audit.record(audit.requireAdmin(admin), action, RecordType.LEGISLATIVE_RECORD, record.recordId(),
+                title, null, before == null ? null : auditValues(politician, before), auditValues(politician, after));
+    }
+
+    private static Map<String, Object> auditValues(UUID politician, AdminEntry entry) {
+        Entry record = entry.record();
+        var values = new LinkedHashMap<String, Object>();
+        values.put("Politician ID", politician);
+        values.put("Record type", record.kind());
+        values.put("Chamber", record.chamber());
+        values.put("Congress", record.congress());
+        values.put("Decision", record.decision());
+        values.put("Title", record.title());
+        values.put("Reference", record.reference());
+        values.put("Event date", record.eventDate());
+        values.put("End date", record.endDate());
+        values.put("Source citation", privateValue(record.sourceUrl()));
+        values.put("Verification notes", privateValue(entry.verificationNotes()));
+        values.put("Verification status", record.verificationStatus());
+        values.put("Withdrawn at", entry.withdrawnAt());
+        return values;
     }
 
     private <T> Page<T> list(UUID politician, Filter filter, String fields, String visibility, RowMapper<T> mapper,
@@ -262,7 +312,11 @@ class LegislativeAccountabilityService {
     private void requireChanged(UUID politician, UUID id, int changed) {
         if (changed == 1) return;
         getAdmin(politician, id);
-        throw new HttpResponseException(409, "This record changed. Reload it before trying again.");
+        throw staleRecord();
+    }
+
+    private static HttpResponseException staleRecord() {
+        return new HttpResponseException(409, "This record changed. Reload it before trying again.");
     }
 
     private void requirePolitician(UUID id) {

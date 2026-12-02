@@ -16,6 +16,7 @@
     "test:browser:legislative": "node scripts/test-legislative-accountability-browser.mjs",
     "test:browser:budget": "node scripts/test-budget-breakdown-browser.mjs",
     "test:browser:news": "node scripts/test-news-cards-browser.mjs",
+    "test:browser:activity-logs": "node scripts/test-activity-logs-browser.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

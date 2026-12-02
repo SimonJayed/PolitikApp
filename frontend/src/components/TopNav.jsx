@@ -3,11 +3,11 @@ import {
   ChevronDownIcon,
   FileTextIcon,
   GitCompareIcon,
-  GavelIcon,
   HomeIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   MenuIcon,
+  ScrollTextIcon,
   SettingsIcon,
   UserCircleIcon,
   UsersIcon,
@@ -124,14 +124,9 @@ function TopNav({
       items.unshift({ key: 'landing', label: 'Home', icon: HomeIcon })
     }
 
-    if (isAuthenticated) {
-      if (currentRole === 'ADMIN') {
-        items.push({ key: 'moderation', label: 'Moderation', icon: GavelIcon })
-      }
-      if (currentRole === 'ADMIN') {
-        items.push({ key: 'adminNews', label: 'News Admin', icon: FileTextIcon })
-        items.push({ key: 'openCongress', label: 'Congress Data', icon: FileTextIcon })
-      }
+    if (isAuthenticated && currentRole === 'ADMIN') {
+      items.push({ key: 'adminNews', label: 'News Admin', icon: FileTextIcon })
+      items.push({ key: 'adminActivityLogs', label: 'Activity Logs', icon: ScrollTextIcon })
     }
 
     return items

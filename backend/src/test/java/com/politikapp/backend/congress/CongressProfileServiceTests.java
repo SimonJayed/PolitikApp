@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.any;
 import com.politikapp.backend.politician.entity.Politician;
 import com.politikapp.backend.politician.entity.TimelineEntry;
 import com.politikapp.backend.common.HttpResponseException;
+import com.politikapp.backend.audit.AdminActivityLogService;
 import com.politikapp.backend.politician.repository.PoliticianRepository;
 import com.politikapp.backend.politician.repository.TimelineEntryRepository;
 import com.politikapp.backend.politician.service.PoliticianService;
@@ -39,9 +40,9 @@ class CongressProfileServiceTests {
                 """.formatted(politicianId)));
         when(timelines.save(any(TimelineEntry.class))).thenAnswer(call -> call.getArgument(0));
         var service = new CongressProfileService(store, jdbc, mock(PoliticianRepository.class),
-                mock(PoliticianService.class), timelines);
+                mock(PoliticianService.class), timelines, mock(AdminActivityLogService.class));
 
-        UUID draftId = service.draftMembership("source-person", 0);
+        UUID draftId = service.draftMembership("source-person", 0, UUID.randomUUID());
 
         var saved = org.mockito.ArgumentCaptor.forClass(TimelineEntry.class);
         verify(timelines).save(saved.capture());
@@ -69,7 +70,7 @@ class CongressProfileServiceTests {
                 {"payload":{"memberships":[{"subtype":"senate","congress":20}]}}
                 """));
         var service = new CongressProfileService(store, jdbc, politicians,
-                mock(PoliticianService.class), mock(TimelineEntryRepository.class));
+                mock(PoliticianService.class), mock(TimelineEntryRepository.class), mock(AdminActivityLogService.class));
 
         var candidates = service.matchCandidates();
 
@@ -88,13 +89,14 @@ class CongressProfileServiceTests {
         draft.setPoliticianId(politicianId);
         draft.setPublicationStatus("DRAFT");
         draft.setActionDetails(Map.of("openCongressId", "source-bill", "openCongressPersonId", "source-person", "recordType", "BILL"));
-        when(timelines.findById(id)).thenReturn(Optional.of(draft));
+        when(timelines.findForAdminChange(id)).thenReturn(Optional.of(draft));
         when(timelines.save(any(TimelineEntry.class))).thenAnswer(call -> call.getArgument(0));
         var store = mock(CongressStore.class);
         when(store.get("source-person")).thenReturn(new ObjectMapper().valueToTree(
                 Map.of("politicianId", politicianId.toString())));
         var service = new CongressProfileService(store, mock(JdbcTemplate.class),
-                mock(PoliticianRepository.class), mock(PoliticianService.class), timelines);
+                mock(PoliticianRepository.class), mock(PoliticianService.class), timelines,
+                mock(AdminActivityLogService.class));
 
         assertThrows(HttpResponseException.class, () -> service.publishDraft(id, "https://example.com/bill",
                 "Official record confirms the bill status.", "FILED", "Reviewed summary", UUID.randomUUID()));

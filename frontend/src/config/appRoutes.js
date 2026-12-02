@@ -1,5 +1,6 @@
 export const guestRestrictedViews = new Set([
   'adminNews',
+  'adminActivityLogs',
   'openCongress',
   'moderation',
   'submit',
@@ -12,6 +13,7 @@ export const activeHeaders = {
   account: ['Account', 'User Account'],
   compare: ['Compare', 'Compare Politicians'],
   adminNews: ['News', 'Admin Verification Queue'],
+  adminActivityLogs: ['Administration', 'Activity Logs'],
   dashboard: ['Dashboard', 'Source-First Profile Aggregator'],
   politicians: ['Politicians', 'Politicians'],
   landing: ['Home', 'Verifiable Governance Platform'],
@@ -26,6 +28,7 @@ export const headerTitleHiddenFor = new Set([
   'politicians',
   'compare',
   'adminNews',
+  'adminActivityLogs',
   'openCongress',
   'submit',
   'moderation',
@@ -52,6 +55,7 @@ export function readAppLocation(location) {
   const path = location.pathname.replace(/\/+$/, '') || '/'
   const parts = path.split('/').slice(1)
   if (path === '/admin/dashboard') return { view: 'adminNews' }
+  if (path === '/admin/dashboard/activity-logs') return { view: 'adminActivityLogs' }
   if (parts[0] === 'politicians') {
     if (parts.length === 1) return { view: 'politicians' }
     const id = decodeSegment(parts[1])

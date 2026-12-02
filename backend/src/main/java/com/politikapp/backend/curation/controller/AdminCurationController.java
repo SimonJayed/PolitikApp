@@ -1,6 +1,7 @@
 package com.politikapp.backend.curation.controller;
 
 import com.politikapp.backend.auth.security.AuthPrincipal;
+import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.entity.TimelineEntry;
 import com.politikapp.backend.curation.dto.AdminCurationDtos.*;
 import com.politikapp.backend.curation.dto.AdminCurationSummaryResponse;
@@ -32,7 +33,7 @@ public class AdminCurationController {
             @Valid @RequestBody AdminMetricUpsertRequest request,
             @AuthenticationPrincipal AuthPrincipal principal
     ) {
-        UUID adminId = principal != null ? principal.getUserId() : UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID adminId = adminId(principal);
         TimelineEntry entry = adminCurationService.addCuratedMetric(request, adminId);
         return ResponseEntity.ok(entry);
     }
@@ -46,7 +47,7 @@ public class AdminCurationController {
             @Valid @RequestBody AdminMetricUpsertRequest request,
             @AuthenticationPrincipal AuthPrincipal principal
     ) {
-        UUID adminId = principal != null ? principal.getUserId() : UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID adminId = adminId(principal);
         TimelineEntry entry = adminCurationService.updateCuratedMetric(timelineId, request, adminId);
         return ResponseEntity.ok(entry);
     }
@@ -60,7 +61,7 @@ public class AdminCurationController {
             @RequestParam(required = false) String reason,
             @AuthenticationPrincipal AuthPrincipal principal
     ) {
-        UUID adminId = principal != null ? principal.getUserId() : UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID adminId = adminId(principal);
         adminCurationService.deleteCuratedMetric(timelineId, adminId, reason);
         return ResponseEntity.noContent().build();
     }
@@ -92,8 +93,13 @@ public class AdminCurationController {
             @Valid @RequestBody AdjudicationTransitionRequest request,
             @AuthenticationPrincipal AuthPrincipal principal
     ) {
-        UUID adminId = principal != null ? principal.getUserId() : UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID adminId = adminId(principal);
         AdjudicationQueueCardResponse response = adminCurationService.adjudicateItem(queueId, request, adminId);
         return ResponseEntity.ok(response);
+    }
+
+    private static UUID adminId(AuthPrincipal principal) {
+        if (principal == null) throw new HttpResponseException(401, "Authentication required.");
+        return principal.getUserId();
     }
 }
