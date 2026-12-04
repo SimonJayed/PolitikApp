@@ -126,6 +126,20 @@ class GovernmentNewsRetrievalServiceTests {
     }
 
     @Test
+    void registeredWebsiteHostsDoNotRequireGovernmentDomains() {
+        var source = source("https://example.com/", "RSS");
+        var client = new ApprovedSourceClient();
+        assertDoesNotThrow(() -> client.validate(source, URI.create("https://www.example.com/feed")));
+        for (String url : List.of("http://example.com/feed", "https://example.com.evil.test/feed",
+                "https://example.com:8443/feed", "https://x@example.com/feed")) {
+            assertThrows(IllegalArgumentException.class, () -> client.validate(source, URI.create(url)));
+        }
+        var ipSource = source("https://127.0.0.1/", "RSS");
+        assertThrows(IllegalArgumentException.class,
+                () -> client.validate(ipSource, URI.create("https://127.0.0.1/feed")));
+    }
+
+    @Test
     void fetchCreatesPendingDraftThenSkipsDuplicateWithoutGemini() throws Exception {
         var sources = mock(GovernmentSourceRepository.class);
         var articles = mock(NewsArticleRepository.class);
@@ -134,7 +148,8 @@ class GovernmentNewsRetrievalServiceTests {
         source.setName("Department of Budget and Management");
         source.setFeedUrl("https://www.dbm.gov.ph/index.php/management-2?format=feed&type=rss");
         source.setActive(true);
-        when(sources.findByActiveTrue()).thenReturn(List.of(source));
+        var retiredGazette = source("https://www.officialgazette.gov.ph/", "RSS");
+        when(sources.findByActiveTrue()).thenReturn(List.of(retiredGazette, source));
         var feed = "<rss><channel><item><title>National budget undergoes scrutiny</title><link>" + ARTICLE
                 + "</link><pubDate>Wed, 28 Oct 2026 04:56:30 +0000</pubDate></item></channel></rss>";
         var page = "<html><head><meta property='article:published_time' content='2026-10-28T04:56:30+00:00'></head>"
@@ -160,6 +175,7 @@ class GovernmentNewsRetrievalServiceTests {
         assertEquals("PENDING_REVIEW", saved.getValue().getStatus());
         assertEquals(1, first.sources().size());
         assertEquals(1, first.sources().get(0).retrieved());
+        verify(client, never()).get(eq(retiredGazette), any(URI.class));
         assertEquals("DETERMINISTIC", saved.getValue().getAiProcessingStatus());
         assertEquals(ARTICLE, saved.getValue().getSourceUrl());
         assertNotNull(saved.getValue().getOriginalPublishedAt());
@@ -176,8 +192,8 @@ class GovernmentNewsRetrievalServiceTests {
         var sources = mock(GovernmentSourceRepository.class);
         var articles = mock(NewsArticleRepository.class);
         var client = mock(ApprovedSourceClient.class);
-        var blocked = source("https://www.officialgazette.gov.ph/", "RSS");
-        blocked.setFeedUrl("https://www.officialgazette.gov.ph/feed/");
+        var blocked = source("https://example.com/", "RSS");
+        blocked.setFeedUrl("https://example.com/feed/");
         blocked.setActive(true);
         var dbm = source("https://www.dbm.gov.ph/", "RSS");
         dbm.setFeedUrl("https://www.dbm.gov.ph/index.php/management-2?format=feed&type=rss");
@@ -209,26 +225,25 @@ class GovernmentNewsRetrievalServiceTests {
     }
 
     @Test
-    void blockedGazetteArticlesRetainFeedMetadataWithoutRepeatingTheBlockedRequest() throws Exception {
+    void blockedArticlesRetainFeedMetadataWithoutRepeatingTheBlockedRequest() throws Exception {
         var sources = mock(GovernmentSourceRepository.class);
         var articles = mock(NewsArticleRepository.class);
         var client = mock(ApprovedSourceClient.class);
         var ai = mock(NewsAiService.class);
-        var gazette = source("https://www.officialgazette.gov.ph/", "RSS");
-        gazette.setName("Official Gazette");
-        gazette.setFeedUrl("https://www.officialgazette.gov.ph/feed/");
-        gazette.setActive(true);
-        when(sources.findAll()).thenReturn(List.of(gazette));
-        when(sources.findByActiveTrue()).thenReturn(List.of(gazette));
-        String first = "https://www.officialgazette.gov.ph/2026/10/28/executive-order-no-129-s-2026/";
-        String second = "https://www.officialgazette.gov.ph/2026/10/28/executive-order-no-128-s-2026/";
+        var publisher = source("https://example.com/", "RSS");
+        publisher.setName("Example Publisher");
+        publisher.setFeedUrl("https://example.com/feed/");
+        publisher.setActive(true);
+        when(sources.findByActiveTrue()).thenReturn(List.of(publisher));
+        String first = "https://example.com/2026/10/28/executive-order-no-129-s-2026/";
+        String second = "https://example.com/2026/10/28/executive-order-no-128-s-2026/";
         String feed = "<rss><channel><item><title>Executive Order No. 129 s. 2026</title><link>" + first
                 + "</link><pubDate>Wed, 28 Oct 2026 08:25:31 +0000</pubDate></item>"
                 + "<item><title>Executive Order No. 128 s. 2026</title><link>" + second
                 + "</link><pubDate>Wed, 28 Oct 2026 08:15:31 +0000</pubDate></item></channel></rss>";
-        when(client.get(eq(gazette), any(URI.class))).thenAnswer(call -> {
+        when(client.get(eq(publisher), any(URI.class))).thenAnswer(call -> {
             URI uri = call.getArgument(1);
-            if (uri.toString().equals(gazette.getFeedUrl())) return new ApprovedSourceClient.Download(
+            if (uri.toString().equals(publisher.getFeedUrl())) return new ApprovedSourceClient.Download(
                     feed.getBytes(StandardCharsets.UTF_8), "application/rss+xml", uri);
             throw new ApprovedSourceClient.HttpStatusException(403, uri);
         });
@@ -245,8 +260,8 @@ class GovernmentNewsRetrievalServiceTests {
         assertEquals("ARTICLE", result.sources().get(0).issues().get(0).stage());
         assertEquals(first, result.sources().get(0).issues().get(0).url());
         assertEquals("NOT_RETRIED", result.sources().get(0).issues().get(1).outcome());
-        verify(client, times(1)).get(gazette, URI.create(first));
-        verify(client, never()).get(gazette, URI.create(second));
+        verify(client, times(1)).get(publisher, URI.create(first));
+        verify(client, never()).get(publisher, URI.create(second));
         var saved = ArgumentCaptor.forClass(NewsArticle.class);
         verify(articles, times(2)).save(saved.capture());
         for (var article : saved.getAllValues()) {
@@ -264,9 +279,9 @@ class GovernmentNewsRetrievalServiceTests {
         var sources = mock(GovernmentSourceRepository.class);
         var articles = mock(NewsArticleRepository.class);
         var client = mock(ApprovedSourceClient.class);
-        var blocked = source("https://www.officialgazette.gov.ph/", "RSS");
-        blocked.setName("Official Gazette");
-        blocked.setFeedUrl("https://www.officialgazette.gov.ph/feed/");
+        var blocked = source("https://example.com/", "RSS");
+        blocked.setName("Example Publisher");
+        blocked.setFeedUrl("https://example.com/feed/");
         blocked.setActive(true);
         when(sources.findByActiveTrue()).thenReturn(List.of(blocked));
         when(client.get(eq(blocked), eq(URI.create(blocked.getFeedUrl()))))

@@ -283,7 +283,7 @@ export default function AdminNews({ token, user, politicians = [] }) {
         <div className="adminHeroText">
           <span className="adminHeroKicker">Administrator dashboard</span>
           <h1>News Review</h1>
-          <p>Fetch recent articles from approved government sources. New articles enter Pending Review; nothing is published until an admin approves and publishes it.</p>
+          <p>Fetch recent articles from approved news sources. New articles enter Pending Review and require an admin to publish them.</p>
         </div>
         <ActionButton busy={retrieving || actionState.operation === 'fetch'} busyLabel="Fetching…" className="adminBtn adminBtnGold" disabled={busy} type="button" onClick={fetchLatest}>
           <RefreshCwIcon size={17} />
@@ -315,9 +315,9 @@ export default function AdminNews({ token, user, politicians = [] }) {
 
       <section className="adminReviewPanel" aria-label="Submit official article URL">
         <h2>Submit an article URL</h2>
-        <p>Use a URL from an active approved government source. If its page blocks extraction, a title you provide can be saved as incomplete metadata for review.</p>
+        <p>Use a URL from an active approved news source. If its page blocks extraction, a title you provide can be saved as incomplete metadata for review.</p>
         <form className="adminUrlForm" onSubmit={submitArticleUrl}>
-          <label>Government source <select required value={manualSourceId} onChange={event => setManualSourceId(event.target.value)}>
+          <label>News source <select required value={manualSourceId} onChange={event => setManualSourceId(event.target.value)}>
             {manualSources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}
           </select></label>
           <label>Official article URL <input required type="url" value={manualUrl} onChange={event => setManualUrl(event.target.value)} placeholder="https://..." /></label>

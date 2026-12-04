@@ -2,7 +2,6 @@ import ActionButton from '../../components/ActionButton'
 import { LoadingSkeleton } from "../../components/Skeletons"
 import { useEffect, useState } from 'react'
 import { API_BASE_URL, readApiResponse } from '../../api/client'
-import { isRemovedGovernmentSource } from '../../features/news/sourceReference'
 
 const empty = { name: '', baseUrl: '', feedUrl: '', retrievalType: 'RSS', active: false }
 
@@ -17,7 +16,7 @@ export default function SourceManager({ token, refreshSignal }) {
     const controller = new AbortController()
     setLoading(true)
     fetch(`${API_BASE_URL}/api/admin/news/sources`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
-      .then(readApiResponse).then(rows => setSources(rows.filter(source => !isRemovedGovernmentSource(source))))
+      .then(readApiResponse).then(setSources)
       .catch(error => { if (error.name !== 'AbortError') setMessage(error.message) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
@@ -28,7 +27,6 @@ export default function SourceManager({ token, refreshSignal }) {
     setBusy(true)
     setMessage('')
     try {
-      if (isRemovedGovernmentSource(draft)) throw new Error('This source has been removed from government news retrieval.')
       const source = await fetch(`${API_BASE_URL}/api/admin/news/sources${id ? `/${id}` : ''}`, {
         method: id ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -43,9 +41,9 @@ export default function SourceManager({ token, refreshSignal }) {
   }
 
   return <details className="adminReviewPanel admSrcManager">
-    <summary>Manage approved government sources <span className="admSrcCount">{loading ? <LoadingSkeleton inline label="Loading source count" /> : sources.length}</span></summary>
+    <summary>Manage approved news sources <span className="admSrcCount">{loading ? <LoadingSkeleton inline label="Loading source count" /> : sources.length}</span></summary>
     <div className="admSrcBody">
-      <p className="adminNote">Manage government news sources here. Previously retrieved articles retain their original source attribution when a source is removed.</p>
+      <p className="adminNote">Add a public HTTPS website. If you enter a feed, API, or document URL, use the same website.</p>
       <p className="adminMeta">DBM source: https://www.dbm.gov.ph/ · RSS: https://www.dbm.gov.ph/index.php/management-2?format=feed&amp;type=rss</p>
       {message && <p className="adminNote" role="status">{message}</p>}
       {loading && <LoadingSkeleton label="Loading approved sources" />}
@@ -62,7 +60,7 @@ export default function SourceManager({ token, refreshSignal }) {
       <form className="reviewForm admSrcForm" onSubmit={save}>
         <h3>{id ? 'Edit source' : 'Add source'}</h3>
         <label>Name<input required maxLength={180} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
-        <label>Government website<input required type="url" value={draft.baseUrl} onChange={event => setDraft({ ...draft, baseUrl: event.target.value })} /></label>
+        <label>Website URL<input required type="url" value={draft.baseUrl} onChange={event => setDraft({ ...draft, baseUrl: event.target.value })} /></label>
         <label>Feed, API, or document URL<input type="url" value={draft.feedUrl} onChange={event => setDraft({ ...draft, feedUrl: event.target.value })} /></label>
         <label>Retrieval type<select value={draft.retrievalType} onChange={event => setDraft({ ...draft, retrievalType: event.target.value })}>
           <option value="RSS">RSS feed</option><option value="API">JSON API</option><option value="HTML">News listing or HTML document</option>

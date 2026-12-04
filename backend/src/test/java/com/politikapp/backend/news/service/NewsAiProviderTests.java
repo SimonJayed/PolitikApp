@@ -11,6 +11,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -222,12 +223,39 @@ class NewsAiProviderTests {
     @Test
     void providerTimeoutPreservesSourceAndManualReview() throws Exception {
         var article = article();
+        article.setAiSummary("Existing review draft.");
         when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new HttpTimeoutException("Timed out"));
         service.processArticle(article);
+        var request = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
+        verify(client).send(request.capture(), any(HttpResponse.BodyHandler.class));
+        assertEquals(Duration.ofSeconds(60), request.getValue().timeout().orElseThrow());
         assertEquals("FAILED", article.getAiProcessingStatus());
         assertEquals("PENDING_REVIEW", article.getStatus());
-        assertEquals(article.getOriginalContent(), article.getAiSummary());
+        assertEquals("Existing review draft.", article.getAiSummary());
+        assertTrue(article.getReviewNotes().contains("did not respond within 60 seconds"));
+    }
+
+    @Test
+    void generationTimeoutUsesConfiguredFallbackWithoutRetryingPrimary() throws Exception {
+        var article = article();
+        ReflectionTestUtils.setField(service, "model", "gemini-3.8-flash");
+        ReflectionTestUtils.setField(service, "fallbackModel", "gemini-3.5-flash-lite");
+        HttpResponse<String> ok = mock(HttpResponse.class);
+        when(ok.statusCode()).thenReturn(200);
+        when(ok.body()).thenReturn(providerBody("The agency reviewed the national budget."));
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new HttpTimeoutException("Timed out"))
+                .thenReturn(ok);
+
+        service.processArticle(article);
+
+        var requests = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
+        verify(client, times(2)).send(requests.capture(), any(HttpResponse.BodyHandler.class));
+        assertEquals("/v1beta/models/gemini-3.8-flash:generateContent", requests.getAllValues().get(0).uri().getPath());
+        assertEquals("/v1beta/models/gemini-3.5-flash-lite:generateContent", requests.getAllValues().get(1).uri().getPath());
+        assertEquals("COMPLETED", article.getAiProcessingStatus());
+        assertEquals("gemini-3.5-flash-lite", article.getAiModel());
     }
 
     @Test

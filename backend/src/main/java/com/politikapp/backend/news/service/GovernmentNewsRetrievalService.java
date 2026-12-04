@@ -105,7 +105,7 @@ public class GovernmentNewsRetrievalService {
         GovernmentSource source = sources.findById(request.sourceId())
                 .filter(GovernmentSource::isActive)
                 .filter(item -> !paused(item))
-                .orElseThrow(() -> new HttpResponseException(404, "Active government source not found."));
+                .orElseThrow(() -> new HttpResponseException(404, "Active news source not found."));
         Counters counts = new Counters();
         List<FetchIssue> issues = new ArrayList<>();
         retrieveCandidate(source, new Candidate(request.url(), request.title(), request.publishedAt()),
@@ -290,12 +290,12 @@ public class GovernmentNewsRetrievalService {
         var download = client.get(source, URI.create(endpoint));
         List<Candidate> result = new ArrayList<>();
         if ("API".equals(source.getRetrievalType())) {
-            // Configured legislative API must provide an array or a data/results/items array.
+            // A configured JSON API may return a top-level array or a data/results/items array.
             var root = json.readTree(download.bytes());
             var rows = root.isArray() ? root : root.path("data");
             if (!rows.isArray()) rows = root.path("results");
             if (!rows.isArray()) rows = root.path("items");
-            if (!rows.isArray()) throw new IllegalArgumentException("Legislative API must provide an array of records.");
+            if (!rows.isArray()) throw new IllegalArgumentException("News API must provide an array of records.");
             for (var row : rows) {
                 if (result.size() == 20) break;
                 String url = row.path("url").asText(row.path("source_url").asText(row.path("link").asText("")));

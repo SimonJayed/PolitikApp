@@ -357,7 +357,7 @@ public class AdminNewsService {
             sourceClient.validate(source, java.net.URI.create(source.getBaseUrl()));
             if (source.getFeedUrl() != null) sourceClient.validate(source, java.net.URI.create(source.getFeedUrl()));
         } catch (IllegalArgumentException exception) {
-            throw new HttpResponseException(400, "Source URLs must use HTTPS and a host explicitly approved in backend configuration.");
+            throw new HttpResponseException(400, "Use an HTTPS website URL and, if provided, an HTTPS feed URL on the same website.");
         }
         source.setActive(request.active());
         sourceRepository.save(source);

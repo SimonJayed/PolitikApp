@@ -1,6 +1,6 @@
 # Politician coverage operation
 
-Run from the repository root with Java and the PostgreSQL JDBC driver. The runner reads the target connection from the local `backend/.env`. Review the target before any write. [Approval report](../../docs/politician-coverage-review-2026-11-26.md)
+Run from the repository root with Java and the PostgreSQL JDBC driver. The runner reads the target connection from the local `backend/.env`. Review the target before any write.
 
 To generate a new read-only report and affected-row backup, use unused output paths.
 
@@ -23,6 +23,6 @@ After an approved run, verify the live counts against the original report, check
 
 ## Congress-only coverage
 
-Append `--congress-only` to both the `report` and `apply` commands when using the [Congress-only report](../../docs/politician-coverage-congress-only-2026-11-26.md). This mode requires documented congressional membership starting with Congress 15, applies to every profile, and leaves the Executive roster seeding step empty. Use the Congress-only report's approved digest for an apply run.
+Append `--congress-only` to both the `report` and `apply` commands. This mode requires documented congressional membership starting with Congress 15, applies to every profile, and leaves the Executive roster seeding step empty. Use the approved digest from the corresponding report for an apply run.
 
-Append `--mayors-only` to both commands for the [Mayor and Vice Mayor review](../../docs/politician-coverage-mayor-vice-mayor-2026-11-26.md). This mode selects Mayor and Vice Mayor positions recorded on profiles, including city and municipal variants. Use the corresponding approved digest.
+Append `--mayors-only` to both commands to review Mayor and Vice Mayor positions recorded on profiles, including city and municipal variants. Use the approved digest from the corresponding report for an apply run.

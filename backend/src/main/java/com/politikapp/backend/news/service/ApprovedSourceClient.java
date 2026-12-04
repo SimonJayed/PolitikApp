@@ -15,17 +15,20 @@ import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.util.Timeout;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /** All retrieved URLs, including redirects, pass the same host and socket DNS policy. */
 @Component
 public class ApprovedSourceClient {
     private static final int MAX_BYTES = 5 * 1024 * 1024;
-    private final Set<String> approvedHosts;
+    private final Set<String> restrictedHosts;
 
-    public ApprovedSourceClient(@Value("${app.news.approved-hosts:officialgazette.gov.ph,www.officialgazette.gov.ph,www.dost.gov.ph,www.da.gov.ph,pia.gov.ph,senate.gov.ph,www.senate.gov.ph,legacy.senate.gov.ph,www.dbm.gov.ph}") String hosts) {
-        approvedHosts = Arrays.stream(hosts.split(",")).map(String::trim)
+    public ApprovedSourceClient() {
+        restrictedHosts = Set.of();
+    }
+
+    public ApprovedSourceClient(String hosts) {
+        restrictedHosts = Arrays.stream(hosts.split(",")).map(String::trim)
                 .map(s -> s.toLowerCase(Locale.ROOT)).filter(s -> !s.isBlank()).collect(Collectors.toSet());
     }
 
@@ -33,13 +36,18 @@ public class ApprovedSourceClient {
         String host = uri.getHost();
         String baseHost = URI.create(source.getBaseUrl()).getHost();
         if (!"https".equalsIgnoreCase(uri.getScheme()) || host == null || baseHost == null
+                || host.indexOf(':') >= 0 || host.chars().allMatch(c -> Character.isDigit(c) || c == '.')
                 || uri.getUserInfo() != null || (uri.getPort() != -1 && uri.getPort() != 443)
-                || !approvedHosts.contains(host.toLowerCase(Locale.ROOT))
-                || !(host.replaceFirst("^www\\.", "").equalsIgnoreCase(baseHost.replaceFirst("^www\\.", ""))
-                    || (baseHost.endsWith("senate.gov.ph") && Set.of("senate.gov.ph", "www.senate.gov.ph", "legacy.senate.gov.ph")
-                        .contains(host.toLowerCase(Locale.ROOT))))) {
-            throw new IllegalArgumentException("URL must use HTTPS on an explicitly approved source host.");
+                || !isSourceHost(host.toLowerCase(Locale.ROOT), baseHost.toLowerCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("URL must use HTTPS on the source website's host.");
         }
+    }
+
+    private boolean isSourceHost(String host, String baseHost) {
+        if (!restrictedHosts.isEmpty() && !restrictedHosts.contains(host)) return false;
+        if (host.replaceFirst("^www\\.", "").equals(baseHost.replaceFirst("^www\\.", ""))) return true;
+        var legacySenateHosts = Set.of("senate.gov.ph", "www.senate.gov.ph", "legacy.senate.gov.ph");
+        return !restrictedHosts.isEmpty() && legacySenateHosts.contains(baseHost) && legacySenateHosts.contains(host);
     }
 
     public Download get(GovernmentSource source, URI initial) throws IOException {

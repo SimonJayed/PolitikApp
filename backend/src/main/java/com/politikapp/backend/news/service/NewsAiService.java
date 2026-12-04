@@ -7,11 +7,14 @@ import com.politikapp.backend.news.entity.NewsArticle;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +22,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class NewsAiService {
+    private static final Duration GENERATION_TIMEOUT = Duration.ofSeconds(60);
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final com.politikapp.backend.politician.repository.PoliticianRepository politicians;
@@ -134,17 +138,18 @@ public class NewsAiService {
 
     private GeminiCallResult callGeminiWithRetryAndFallback(NewsArticle article) throws Exception {
         String primaryModelId = normalizeModel(model);
-        String body = objectMapper.writeValueAsString(buildPayload(article));
+        String prompt = buildPrompt(article);
         try {
-            return new GeminiCallResult(callModelWithBackoff(primaryModelId, body, 3), primaryModelId);
+            return new GeminiCallResult(callModelWithBackoff(primaryModelId, prompt, 3), primaryModelId);
         } catch (RetryableProviderException primaryFailure) {
             String fallbackModelId = safeFallbackModel(primaryModelId);
             if (fallbackModelId == null) throw primaryFailure;
-            return new GeminiCallResult(callModelWithBackoff(fallbackModelId, body, 2), fallbackModelId);
+            return new GeminiCallResult(callModelWithBackoff(fallbackModelId, prompt, 2), fallbackModelId);
         }
     }
 
-    private GeminiNewsResult callModelWithBackoff(String modelId, String requestBody, int maxAttempts) throws Exception {
+    private GeminiNewsResult callModelWithBackoff(String modelId, String prompt, int maxAttempts) throws Exception {
+        String requestBody = objectMapper.writeValueAsString(buildPayload(modelId, prompt));
         long baseDelayMs = 1500L;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
@@ -160,18 +165,22 @@ public class NewsAiService {
         throw new IllegalStateException("Gemini is temporarily unavailable (HTTP 503). Retry processing later.");
     }
 
-    private Map<String, Object> buildPayload(NewsArticle article) {
+    private Map<String, Object> buildPayload(String modelId, String prompt) {
+        Map<String, Object> generationConfig = new HashMap<>(Map.of(
+                "temperature", 0.1,
+                "maxOutputTokens", 8192,
+                "responseMimeType", "application/json",
+                "responseSchema", responseSchema()
+        ));
+        if ("gemini-3.8-flash".equals(modelId)) {
+            generationConfig.put("thinkingConfig", Map.of("thinkingLevel", "LOW"));
+        }
         return Map.of(
                 "contents", List.of(Map.of(
                         "role", "user",
-                        "parts", List.of(Map.of("text", buildPrompt(article)))
+                        "parts", List.of(Map.of("text", prompt))
                 )),
-                "generationConfig", Map.of(
-                        "temperature", 0.1,
-                        "maxOutputTokens", 8192,
-                        "responseMimeType", "application/json",
-                        "responseSchema", responseSchema()
-                )
+                "generationConfig", generationConfig
         );
     }
 
@@ -181,13 +190,21 @@ public class NewsAiService {
                 + ":generateContent";
 
         HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
-                .timeout(Duration.ofSeconds(30))
+                .timeout(GENERATION_TIMEOUT)
                 .header("Content-Type", "application/json")
                 .header("x-goog-api-key", apiKey)
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                 .build();
 
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response;
+        try {
+            response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (HttpConnectTimeoutException timeout) {
+            throw new RetryableProviderException("Connection to Gemini timed out.", false);
+        } catch (HttpTimeoutException timeout) {
+            throw new RetryableProviderException("Gemini model " + modelId + " did not respond within "
+                    + GENERATION_TIMEOUT.toSeconds() + " seconds.", false);
+        }
         if (response.statusCode() == 429) {
             throw new IllegalStateException(providerError(response, "Gemini quota or rate limit reached (HTTP 429)."));
         }
