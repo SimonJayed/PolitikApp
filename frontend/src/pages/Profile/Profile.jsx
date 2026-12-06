@@ -575,13 +575,12 @@ export default function PoliticianProfilePage({
                   </form>
                 ) : (
                   <EditSubmissionForm
+                    editing
                     formData={record}
-                    politicians={politicians}
-                    selectedPoliticianId={politicianId}
+                    selectedPolitician={profile}
                     state={recordState}
                     onChange={(event) => setRecord((current) => ({ ...current, [event.target.name]: event.target.value }))}
                     onDetailChange={(key, value) => setRecord((current) => ({ ...current, actionDetails: { ...current.actionDetails, [key]: value } }))}
-                    onDomainCheck={() => {}}
                     onSubmit={saveRecord}
                   />
                 )}

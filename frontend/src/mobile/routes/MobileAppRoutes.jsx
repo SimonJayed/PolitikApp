@@ -16,11 +16,9 @@ export default function MobileAppRoutes(props) {
     currentRole,
     currentUser,
     dashboardState,
-    formData,
     handleComparisonLookup,
     handlePoliticianLocalCreate,
     handlePoliticianLocalUpdate,
-    handleSubmission,
     isAuthenticated,
     isAnyModalOpen,
     isAppealModalOpen,
@@ -39,19 +37,15 @@ export default function MobileAppRoutes(props) {
     setAuthModalConfig,
     setAuthMode,
     setCompareIds,
-    setFormDataField,
     setIsAppealModalOpen,
-    setIsApprovedDomain,
     setIsCompareModalOpen,
     setIsPoliticiansModalOpen,
     setIsProfileModalOpen,
     setIsWgiMethodologyOpen,
     setWgiMethodologyOpen,
     showHeaderTitles,
-    submissionState,
     token,
     triggerAuthPrompt,
-    updateActionDetail,
   } = props
 
   return (
@@ -107,11 +101,9 @@ export default function MobileAppRoutes(props) {
           currentRole={currentRole}
           currentUser={currentUser}
           dashboardState={dashboardState}
-          formData={formData}
           handleComparisonLookup={handleComparisonLookup}
           handlePoliticianLocalCreate={handlePoliticianLocalCreate}
           handlePoliticianLocalUpdate={handlePoliticianLocalUpdate}
-          handleSubmission={handleSubmission}
           isAuthenticated={isAuthenticated}
           navigateTo={navigateTo}
           onUserUpdate={onUserUpdate}
@@ -122,17 +114,13 @@ export default function MobileAppRoutes(props) {
           selectView={selectView}
           setAuthMode={setAuthMode}
           setCompareIds={setCompareIds}
-          setFormDataField={setFormDataField}
-          setIsApprovedDomain={setIsApprovedDomain}
           setIsAppealModalOpen={setIsAppealModalOpen}
           setIsCompareModalOpen={setIsCompareModalOpen}
           setIsPoliticiansModalOpen={setIsPoliticiansModalOpen}
           setIsProfileModalOpen={setIsProfileModalOpen}
           setWgiMethodologyOpen={setWgiMethodologyOpen}
-          submissionState={submissionState}
           token={token}
           triggerAuthPrompt={triggerAuthPrompt}
-          updateActionDetail={updateActionDetail}
         />
       </main>
 

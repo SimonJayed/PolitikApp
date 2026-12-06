@@ -1,5 +1,4 @@
 import ActionButton from '../ActionButton'
-import React, { useEffect } from 'react';
 import SourceUrlInput from './SourceUrlInput';
 import SubmissionStatusAlert from './SubmissionStatusAlert';
 import { getActionsForPosition, formatPosition } from './positionConfig';
@@ -45,34 +44,24 @@ export default function EditSubmissionForm({
   onChange,
   onDetailChange,
   onSubmit,
-  selectedPoliticianId,
+  onCancel,
+  selectedPolitician,
   state,
   politicians = [],
-  onDomainCheck,
+  allowedActions = getActionsForPosition(selectedPolitician?.position),
+  preferredCategory,
+  selectionMessage,
+  onRetryPoliticians,
+  editing = false,
 }) {
-  const selectedPolitician = politicians.find(
-    (p) => p.politicianId === (formData.politicianId || selectedPoliticianId)
-  );
-
-  // Derive the allowed actions for the currently selected politician's position.
-  // Falls back to all actions when no politician is selected yet.
-  const allowedActions = getActionsForPosition(selectedPolitician?.position)
-
-  // When the politician changes, auto-reset actionIdentifier if the current
-  // value is no longer permitted for the new position. This prevents stale
-  // data (e.g. SPONSORED_LEGISLATION) from carrying over to an Executive.
-  useEffect(() => {
-    if (formData.actionIdentifier && !allowedActions.includes(formData.actionIdentifier)) {
-      onChange({
-        target: { name: 'actionIdentifier', value: allowedActions[0] },
-      })
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPolitician?.politicianId])
+  const busy = state.status === 'loading'
+  const categories = [...new Set([preferredCategory, ...categoryOptions, formData.categoryTag].filter(Boolean))]
+  const actions = [...new Set([...allowedActions, ...(editing && formData.actionIdentifier ? [formData.actionIdentifier] : [])])]
 
   return (
     <section className="workspace submission-panel-wrapper">
       <form className="editorPanel" onSubmit={onSubmit}>
+        <fieldset className="submissionFormFields" disabled={busy}>
         <div style={{
           background: 'var(--accent-soft, #f0f9ff)',
           border: '1px solid var(--info-border, #bae6fd)',
@@ -93,31 +82,37 @@ export default function EditSubmissionForm({
             </small>
           </p>
         )}
-        <label>
+        {!editing && <label>
           Select Politician Profile
-          <select name="politicianId" value={formData.politicianId} onChange={onChange} required>
-            <option value="">— Choose a Politician Profile —</option>
-            {politicians.map((p) => (
+          <select name="politicianId" value={selectedPolitician?.politicianId || ''} onChange={onChange} required>
+            <option value="">Choose a politician</option>
+            {politicians.filter(p => p.status !== 'ARCHIVED').map((p) => (
               <option key={p.politicianId} value={p.politicianId}>
                 {p.fullName} ({formatPosition(p.position) || 'UNSPECIFIED'})
               </option>
             ))}
           </select>
-        </label>
+        </label>}
+        {selectionMessage && <p className="submissionSelectionMessage" role="status">
+          {selectionMessage}
+          {onRetryPoliticians && <button type="button" onClick={onRetryPoliticians}>Reload politicians</button>}
+        </p>}
 
-        <SourceUrlInput value={formData.sourceUrl} onChange={onChange} onDomainCheck={onDomainCheck} />
+        <SourceUrlInput value={formData.sourceUrl} onChange={onChange} />
 
         <div className="fieldRow">
           <label>
             Category
-            <select name="categoryTag" value={formData.categoryTag} onChange={onChange}>
-              {categoryOptions.map((o) => <option key={o} value={o}>{o}</option>)}
+            <select name="categoryTag" value={formData.categoryTag} onChange={onChange} disabled={!actions.length} required>
+              {!actions.length && <option value="">Select a politician first</option>}
+              {actions.length > 0 && categories.map((o) => <option key={o} value={o}>{o}</option>)}
             </select>
           </label>
           <label>
             Action
-            <select name="actionIdentifier" value={formData.actionIdentifier} onChange={onChange}>
-              {allowedActions.map((o) => (
+            <select name="actionIdentifier" value={formData.actionIdentifier} onChange={onChange} disabled={!actions.length} required>
+              {!actions.length && <option value="">Select a politician first</option>}
+              {actions.map((o) => (
                 <option key={o} value={o}>{ACTION_LABELS[o] ?? o}</option>
               ))}
             </select>
@@ -129,15 +124,15 @@ export default function EditSubmissionForm({
           </label>
         </div>
 
-        <ActionDetailsFields
+        {formData.actionIdentifier && <ActionDetailsFields
           actionDetails={formData.actionDetails || {}}
           actionIdentifier={formData.actionIdentifier}
           onChange={onDetailChange}
-        />
+        />}
 
         <label>
           Impact Summary
-          <textarea name="impactSummary" required rows="5" value={formData.impactSummary} onChange={onChange} />
+          <textarea name="impactSummary" required maxLength={5000} rows="5" value={formData.impactSummary} onChange={onChange} />
         </label>
 
         <label>Source organization
@@ -150,13 +145,16 @@ export default function EditSubmissionForm({
           <textarea name="verificationNotes" maxLength={5000} value={formData.verificationNotes || ''} onChange={onChange} />
         </label>
 
-        <div className="formFooter">
-          <ActionButton busy={state.status === 'loading'} busyLabel="Saving" disabled={state.status === 'loading'} type="submit">
-            Publish verified record
+        </fieldset>
+        <SubmissionStatusAlert state={state} />
+        <div className="formFooter submissionFormFooter">
+          {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
+          <ActionButton busy={busy} busyLabel={editing ? 'Saving changes…' : 'Publishing…'}
+            disabled={!editing && !selectedPolitician} type="submit">
+            {editing ? 'Save accountability record' : 'Publish verified record'}
           </ActionButton>
         </div>
 
-        <SubmissionStatusAlert state={state} />
       </form>
     </section>
   );

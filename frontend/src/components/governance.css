@@ -5,6 +5,19 @@
   margin: 0 auto;
 }
 
+.submissionFormFields {
+  display: grid;
+  gap: 14px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.submissionFormFields :is(label, select) { min-inline-size: 0; }
+.submissionSelectionMessage { margin: 0; overflow-wrap: anywhere; }
+.submissionSelectionMessage button { margin-inline-start: 8px; }
+.submissionFormFooter { gap: 8px; flex-wrap: wrap; }
+
 .source-url-input-container {
   display: flex;
   flex-direction: column;

@@ -48,12 +48,11 @@ export default function AppRoutes({
   comparisonState,
   currentRole,
   currentUser,
+  exitSubmission,
   dashboardState,
-  formData,
   handleComparisonLookup,
   handlePoliticianLocalCreate,
   handlePoliticianLocalUpdate,
-  handleSubmission,
   isAuthenticated,
   navigateTo,
   loadPoliticians,
@@ -67,20 +66,17 @@ export default function AppRoutes({
   openSubmitContributionForPolitician,
   politiciansState,
   selectedPoliticianId,
+  registerSubmissionGuard,
   selectView,
   setAuthMode,
   setCompareIds,
-  setFormDataField,
-  setIsApprovedDomain,
   setIsAppealModalOpen,
   setIsCompareModalOpen,
   setIsPoliticiansModalOpen,
   setIsProfileModalOpen,
   setWgiMethodologyOpen,
-  submissionState,
   token,
   triggerAuthPrompt,
-  updateActionDetail,
 }) {
   if (activeView === 'openCongress') return currentRole === 'ADMIN' ? <OpenCongress token={token} politicians={politiciansState.data} /> : null
   if (activeView === 'landing') {
@@ -127,14 +123,13 @@ export default function AppRoutes({
   if (activeView === 'submit') {
     return currentRole === 'ADMIN' ? (
       <SubmitContribution
-        formData={formData}
-        onChange={setFormDataField}
-        onDetailChange={updateActionDetail}
-        onDomainCheck={setIsApprovedDomain}
-        onSubmit={handleSubmission}
-        selectedPoliticianId={selectedPoliticianId}
-        state={submissionState}
-        politicians={politiciansState.data}
+        politicianId={selectedPoliticianId}
+        politiciansState={politiciansState}
+        onSelectPolitician={(id) => navigateTo('submit', id, true)}
+        onExit={exitSubmission}
+        registerNavigationGuard={registerSubmissionGuard}
+        onPublished={loadPoliticians}
+        token={token}
       />
     ) : (
       <AuthRequiredSubmit

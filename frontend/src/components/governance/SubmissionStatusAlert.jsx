@@ -1,23 +1,13 @@
-import { LoadingSkeleton } from "../Skeletons"
-import React from 'react';
 import { AlertTriangleIcon, CircleCheckIcon } from '../icons/Lucide';
 
 export default function SubmissionStatusAlert({ state }) {
-  if (!state || !state.message) return null;
-
-  if (state.status === 'loading') {
-    return (
-      <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-slate-600 shadow-xs submission-status-loading">
-        <LoadingSkeleton label={state.message} rows={2} />
-      </div>
-    );
-  }
+  if (!state?.message || state.status === 'loading') return null;
 
   const alertClass = `statusLine ${state.status}`;
   return (
-    <div className={`submission-status-alert ${alertClass}`} role="alert">
-      {state.status === 'success' && <CircleCheckIcon size={16} className="alert-icon" />}
-      {state.status === 'error' && <AlertTriangleIcon size={16} className="alert-icon" />}
+    <div className={`submission-status-alert ${alertClass}`} role={state.status === 'error' ? 'alert' : 'status'}>
+      {state.status === 'success' && <CircleCheckIcon aria-hidden="true" size={16} className="alert-icon" />}
+      {state.status === 'error' && <AlertTriangleIcon aria-hidden="true" size={16} className="alert-icon" />}
       <span className="alert-message">{state.message}</span>
     </div>
   );

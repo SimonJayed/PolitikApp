@@ -39,15 +39,6 @@ import {
 } from './components/icons/Lucide'
 
 
-const emptySubmission = {
-  politicianId: '',
-  sourceUrl: '',
-  categoryTag: 'Audit',
-  actionIdentifier: 'COA_FINDING',
-  actionDetails: {},
-  impactSummary: '',
-}
-
 const actionOptions = [
   'COA_FINDING',
   'BUDGET_ALLOCATION',
@@ -103,17 +94,18 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
     selected: null,
     status: 'idle',
   })
-  const [formData, setFormData] = useState(emptySubmission)
-  const [submissionState, setSubmissionState] = useState({ status: 'idle', message: '' })
+  const submissionNavigation = useRef(null)
+  const registerSubmissionGuard = useCallback(guard => {
+    submissionNavigation.current = guard
+    return () => { submissionNavigation.current = null }
+  }, [])
   const [dashboardState, setDashboardState] = useState({ status: 'idle', message: '', data: null })
-  const [selectedPoliticianId, setSelectedPoliticianId] = useState(() => route.id || '')
   const [compareIds, setCompareIds] = useState({ idA: '', idB: '' })
   const [comparisonState, setComparisonState] = useState({ status: 'idle', message: '', data: null })
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false)
   const [isAppealModalOpen, setIsAppealModalOpen] = useState(false)
   const [isPoliticiansModalOpen, setIsPoliticiansModalOpen] = useState(false)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
-  const [isApprovedDomain, setIsApprovedDomain] = useState(false)
   const [authMode, setAuthMode] = useState('login')
   const [authModalConfig, setAuthModalConfig] = useState({ isOpen: false, actionType: 'general' })
   const [isWgiMethodologyOpen, setIsWgiMethodologyOpen] = useState(false)
@@ -198,53 +190,6 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
     return () => { cancelled = true }
   }, [token, onUserUpdate, onLogout])
 
-  function updateFormField(event) {
-    const { name, value } = event.target
-    setFormData((current) => ({
-      ...current,
-      [name]: value,
-      ...(name === 'actionIdentifier' ? { actionDetails: {} } : {}),
-    }))
-  }
-
-  function updateActionDetail(key, value) {
-    setFormData((current) => ({
-      ...current,
-      actionDetails: {
-        ...(current.actionDetails || {}),
-        [key]: value,
-      },
-    }))
-  }
-
-  async function handleSubmission(event) {
-    event.preventDefault()
-    if (!formData.politicianId) {
-      setSubmissionState({ status: 'error', message: 'Please select a politician from the dropdown list.' })
-      return
-    }
-    setSubmissionState({ status: 'loading', message: 'Submitting evidence record...' })
-    try {
-      const payload = {
-        ...formData,
-        actionDetails: normalizeActionDetails(formData.actionDetails),
-        primarySourceUrl: formData.sourceUrl.trim(),
-      }
-      const data = await fetch(`${API_BASE_URL}/api/admin/curation/metrics`, {
-        body: JSON.stringify(payload),
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        method: 'POST',
-      }).then(readApiResponse)
-      setFormData(emptySubmission)
-      setIsApprovedDomain(false)
-      setSubmissionState({ status: 'success', message: data.message || 'Verified record published.' })
-      // Refresh politician KPIs in the background so ranking data stays current
-      loadPoliticians()
-    } catch (error) {
-      setSubmissionState({ status: 'error', message: error.message })
-    }
-  }
-
   const profileRequest = useRef(null)
   const loadDashboardById = useCallback(async (politicianId) => {
     profileRequest.current?.abort()
@@ -279,8 +224,12 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
     return () => profileRequest.current?.abort()
   }, [profileId, loadDashboardById])
 
-  const navigateTo = useCallback((viewKey, politicianId = null, replace = false, section = 'overview') => {
+  const changeRoute = useCallback((viewKey, politicianId = null, replace = false, section = 'overview') => {
     const url = new URL(window.location.href)
+    const currentView = readAppLocation(url).view
+    const updatingSubmission = currentView === 'submit' && viewKey === 'submit'
+    const entry = updatingSubmission ? window.history.state
+      : viewKey === 'submit' && !replace ? { submissionHasOrigin: true } : null
     if (viewKey === 'auth') returnAfterSignIn.current = readAppLocation(url).view === 'dashboard' ? url.pathname + url.search : null
     const restoreNews = viewKey === 'dashboard' && returnAfterSignIn.current && readAppLocation(url).view === 'auth'
     if (restoreNews) {
@@ -307,13 +256,23 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
       if (viewKey) url.searchParams.set('view', viewKey)
       if (politicianId) url.searchParams.set('id', politicianId)
     }
-    if (politicianId !== null) setSelectedPoliticianId(politicianId)
     if (viewKey !== 'auth') returnAfterSignIn.current = null
     const sameUrl = url.href === window.location.href
-    if (!sameUrl) window.history[replace ? 'replaceState' : 'pushState'](null, '', url)
+    if (!sameUrl) window.history[replace || updatingSubmission ? 'replaceState' : 'pushState'](entry, '', url)
     setRoute(readAppLocation(url))
-    if (!sameUrl) window.scrollTo({ top: 0, behavior: 'auto' })
+    if (!sameUrl && !updatingSubmission) window.scrollTo({ top: 0, behavior: 'auto' })
   }, [])
+
+  const navigateTo = useCallback((view, ...args) => {
+    const leave = () => changeRoute(view, ...args)
+    if (view !== 'submit' && submissionNavigation.current) submissionNavigation.current.requestExit(leave)
+    else leave()
+  }, [changeRoute])
+
+  function exitSubmission() {
+    if (window.history.state?.submissionHasOrigin) window.history.back()
+    else changeRoute('politicians', null, true)
+  }
 
   const openNewsArticle = useCallback((id, original = false) => {
     const url = new URL(window.location.href)
@@ -329,6 +288,7 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
   }, [])
 
   const selectView = useCallback((viewKey) => {
+    if (viewKey === 'submit' && readAppLocation(window.location).view === 'submit') return
     if (!isAuthenticated && guestRestrictedViews.has(viewKey)) {
       triggerAuthPrompt('preview')
       return
@@ -342,9 +302,14 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
 
   useEffect(() => {
     function handlePopState() {
+      const guard = submissionNavigation.current
+      if (guard?.shouldGuard()) {
+        window.history.pushState(guard.historyState, '', guard.url)
+        guard.requestExit(() => window.history.back())
+        return
+      }
       const next = readAppLocation(window.location)
       setRoute(next)
-      if (next.id) setSelectedPoliticianId(next.id)
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
@@ -374,16 +339,6 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
       return
     }
     if (!politicianId) return
-    setSelectedPoliticianId(politicianId)
-    // Reset the whole form to a clean state for this politician so stale
-    // action details, previous status messages, and invalid actionIdentifier
-    // values from a prior session do not bleed through.
-    setFormData({
-      ...emptySubmission,
-      politicianId,
-    })
-    setSubmissionState({ status: 'idle', message: '' })
-    setIsApprovedDomain(false)
     navigateTo('submit', politicianId)
   }
 
@@ -440,11 +395,10 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
       currentUser={currentUser}
       dashboardState={dashboardState.politicianId === profileId ? dashboardState
         : { status: 'loading', message: 'Loading profile…', data: null }}
-      formData={formData}
       handleComparisonLookup={handleComparisonLookup}
       handlePoliticianLocalCreate={handlePoliticianLocalCreate}
       handlePoliticianLocalUpdate={handlePoliticianLocalUpdate}
-      handleSubmission={handleSubmission}
+      exitSubmission={exitSubmission}
       isAuthenticated={isAuthenticated}
       isAnyModalOpen={isAnyModalOpen}
       isAppealModalOpen={isAppealModalOpen}
@@ -464,24 +418,21 @@ function AppInner({ currentUser, isAuthenticated = false, onLogout, onUserUpdate
       openPoliticianProfile={openPoliticianProfile}
       openSubmitContributionForPolitician={openSubmitContributionForPolitician}
       politiciansState={politiciansState}
-      selectedPoliticianId={profileId ?? selectedPoliticianId}
+      selectedPoliticianId={route.id || ''}
+      registerSubmissionGuard={registerSubmissionGuard}
       selectView={selectView}
       setAuthModalConfig={setAuthModalConfig}
       setAuthMode={setAuthMode}
       setCompareIds={setCompareIds}
-      setFormDataField={updateFormField}
       setIsAppealModalOpen={setIsAppealModalOpen}
-      setIsApprovedDomain={setIsApprovedDomain}
       setIsCompareModalOpen={setIsCompareModalOpen}
       setIsPoliticiansModalOpen={setIsPoliticiansModalOpen}
       setIsProfileModalOpen={setIsProfileModalOpen}
       setIsWgiMethodologyOpen={setIsWgiMethodologyOpen}
       setWgiMethodologyOpen={setIsWgiMethodologyOpen}
       showHeaderTitles={showHeaderTitles}
-      submissionState={submissionState}
       token={token}
       triggerAuthPrompt={triggerAuthPrompt}
-      updateActionDetail={updateActionDetail}
     />
   )
 }
@@ -1681,17 +1632,6 @@ function PageSectionLoader() {
 /* ─────────────────────────────────────────────────────────────────────────── */
 function initialsFor(name) {
   return name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase()
-}
-
-function normalizeActionDetails(actionDetails = {}) {
-  return Object.fromEntries(
-    Object.entries(actionDetails)
-      .filter(([, value]) => value !== '')
-      .map(([key, value]) => {
-        const numericValue = Number(value)
-        return Number.isFinite(numericValue) && value !== null && value !== '' ? [key, numericValue] : [key, value]
-      }),
-  )
 }
 
 export default App
