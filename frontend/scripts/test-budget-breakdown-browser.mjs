@@ -14,7 +14,7 @@ const params = new URLSearchParams(location.search);
 const profile = { politicianId: 'fixture', fullName: 'Budget Fixture', position: 'SENATOR', status: 'ACTIVE', trackedBudgetAllocated: 1000 };
 const total = '2175024000.12345';
 const allocations = [
-  { recordId: 'largest', title: 'Classroom infrastructure', exactAmount: '2175000000.12345', fiscalYear: 2026,
+  { recordId: 'largest', title: 'Classroom infrastructure allocations support public school construction and address classroom shortages across the country.', exactAmount: '2175000000.12345', fiscalYear: 2026,
     contributionPercentage: 99.9989, sourceOrganization: 'Department of Budget and Management',
     sourceUrl: 'https://dbm.gov.ph/fixture.pdf#page=1', verificationStatus: 'VERIFIED' },
   ...Array.from({length:24},(_,i)=>({ recordId:'other-'+i,title:'Local allocation '+i,exactAmount:'1000',
@@ -74,6 +74,18 @@ try {
       assert.equal(await evaluate('document.querySelectorAll(".budgetBreakdownAllocations li").length'), 25)
       assert.ok(await evaluate('document.querySelector(".budgetBreakdownSummary").innerText.includes("25 contributing records")'))
       assert.ok(await evaluate(`document.querySelector(".budgetBreakdownAllocations li").innerText.includes('FY 2026')`))
+      assert.ok(await evaluate(`(() => {
+        const heading = document.querySelector('.budgetAllocationHeading');
+        const title = heading.querySelector('h3').getBoundingClientRect();
+        const amount = heading.querySelector('strong');
+        const range = document.createRange();
+        range.selectNodeContents(amount);
+        const [line] = range.getClientRects();
+        if (range.getClientRects().length !== 1) return false;
+        return ${mobile}
+          ? line.top >= title.bottom && Math.abs(line.left - title.left) < 1
+          : line.left >= title.right && Math.abs(line.right - heading.getBoundingClientRect().right) < 2;
+      })()`), 'The full allocation amount fits on one line and aligns with its heading');
       assert.equal(await evaluate('document.querySelector(".budgetAllocationBar span").style.width'), '99.9989%')
       assert.equal(await evaluate('document.querySelector(".budgetBreakdownAllocations a").href'), 'https://dbm.gov.ph/fixture.pdf#page=1')
       assert.equal(await evaluate('document.querySelectorAll(".budgetBreakdownAllocations a").length'), 1)

@@ -12,6 +12,8 @@
   --p-text: var(--ph-blue);
   --p-text-2: color-mix(in srgb, var(--ph-blue) 78%, var(--ph-white));
   --p-muted: var(--text-muted);
+  --p-blue-tint: color-mix(in srgb, var(--ph-blue-light) 9%, var(--ph-white));
+  --p-blue-tint-2: color-mix(in srgb, var(--ph-blue-light) 16%, var(--ph-white));
   --p-gold-soft: color-mix(in srgb, var(--ph-gold) 14%, var(--ph-white));
   --p-gold-text: color-mix(in srgb, var(--ph-gold) 62%, var(--ph-blue));
   --p-red-soft: color-mix(in srgb, var(--ph-red) 7%, var(--ph-white));
@@ -45,6 +47,23 @@
   font: 600 14px/1.5 var(--sans);
 }
 
+/* ---------- Masthead ---------- */
+.profilePage .prMasthead {
+  position: relative;
+  box-shadow: var(--p-shadow-md);
+}
+
+/* Blue crest across the top of the identity card */
+.profilePage .prMasthead::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 5px;
+  border-radius: var(--p-radius-lg) var(--p-radius-lg) 0 0;
+  background: linear-gradient(90deg, var(--ph-blue) 0%, var(--ph-blue-light) 70%, var(--ph-gold) 100%);
+  pointer-events: none;
+}
+
 /* ---------- Identity ---------- */
 .profilePage .prHero {
   --profile-portrait-size: 88px;
@@ -58,19 +77,23 @@
   overflow-wrap: anywhere;
 }
 
-
-
 .prIdentityMeta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 16px;
+  gap: 6px 8px;
   margin: 0;
   color: var(--p-muted);
   font: 600 .875rem/1.45 var(--sans);
 }
 
+/* Jurisdiction and party read as small pills instead of loose text */
 .prIdentityMeta > span {
+  padding: 4px 11px;
+  border: 1px solid var(--p-line);
+  border-radius: 999px;
+  background: var(--p-blue-tint);
+  color: var(--ph-blue-mid);
   overflow-wrap: anywhere;
 }
 
@@ -84,7 +107,65 @@
   font: 700 12px/1.3 var(--sans);
 }
 
+/* ---------- Snapshot strip ---------- */
+.prSnapshot {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 14px var(--profile-padding);
+  border-top: 1px solid var(--line-soft);
+}
 
+.prStat {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 64px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--p-line-soft);
+  border-left: 3px solid var(--ph-blue-light);
+  border-radius: var(--p-radius-md);
+  background: var(--p-inset);
+  color: inherit;
+  text-decoration: none;
+}
+
+.prStat dt {
+  color: var(--p-muted);
+  font: 650 .75rem/1.3 var(--sans);
+}
+
+.prStat dd {
+  margin: 0;
+  color: var(--p-text);
+  font: 800 1.125rem/1.25 var(--display);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.prStat.isAlert {
+  border-left-color: var(--ph-gold);
+  background: var(--p-gold-soft);
+}
+
+.prStat.isLink {
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.prStat.isLink:hover {
+  border-color: var(--ph-blue-light);
+  background: var(--p-blue-tint);
+  box-shadow: var(--p-shadow-sm);
+}
+
+.prStat.isLink:focus-visible {
+  outline: 2px solid var(--ph-blue-light);
+  outline-offset: 2px;
+}
 
 /* ---------- Buttons (specific selectors beat global button styles) ---------- */
 .profilePage .prBtn,
@@ -102,7 +183,7 @@
   box-shadow: none;
   font: 700 .8125rem/1.35 var(--sans);
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .profilePage .prBtn:active:not(:disabled),
@@ -114,6 +195,11 @@
 .prModalContent .prBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.profilePage .prBtn:focus-visible {
+  outline: 2px solid var(--ph-blue-light);
+  outline-offset: 2px;
 }
 
 .profilePage .prBtnPrimary {
@@ -149,6 +235,7 @@
 .prModalContent .prBtnPrimaryDark {
   background: var(--ph-blue-light);
   color: var(--ph-white);
+  box-shadow: 0 1px 2px rgba(10, 29, 66, 0.18);
 }
 
 .profilePage .prBtnPrimaryDark:hover:not(:disabled),
@@ -200,9 +287,26 @@
   min-width: 0;
 }
 
+/* One quiet reveal when the person switches tabs */
+.prLayout,
+.prMain {
+  animation: prReveal 0.28s ease-out both;
+}
+
+@keyframes prReveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
 .prLayout > .prBio { grid-area: biography; }
 .prLayout > .prAside { grid-area: office; }
 .prLayout > .prNewsCard { grid-area: news; }
+
+.prLayout > .prAside {
+  position: sticky;
+  top: 1rem;
+  background: linear-gradient(180deg, var(--p-blue-tint) 0%, var(--p-surface) 55%);
+}
 
 .prMembership {
   display: grid;
@@ -223,6 +327,7 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "biography" "office" "news";
   }
+  .prLayout > .prAside { position: static; }
 }
 
 .prPlain {
@@ -238,13 +343,14 @@
   border: 1px solid var(--p-line);
   border-radius: var(--p-radius-lg);
   background: var(--p-surface);
+  box-shadow: var(--p-shadow-sm);
 }
 
 .prCardHead {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
 }
 
@@ -253,9 +359,23 @@
 }
 
 .prCardTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0;
   color: var(--p-text);
   font: 750 clamp(1.0625rem, 1.8vw, 1.25rem)/1.3 var(--display);
+}
+
+.prTitleIcon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--p-radius-md);
+  background: var(--p-blue-tint-2);
+  color: var(--ph-blue-light);
 }
 
 .prCardHint {
@@ -292,6 +412,7 @@
 
 .profilePage .prEmptyState {
   padding: 14px 16px;
+  border: 1px dashed var(--p-line);
   border-radius: var(--p-radius-md);
   background: var(--p-inset);
 }
@@ -403,8 +524,8 @@
 /* ---------- Record filters (inside the records card) ---------- */
 .prToolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
   padding: 14px;
   border: 1px solid var(--p-line-soft);
   border-radius: var(--p-radius-md);
@@ -447,6 +568,45 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--ph-blue-light) 14%, transparent);
 }
 
+/* Record type filter as one-tap chips */
+.prChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profilePage .prChip {
+  width: auto;
+  min-height: 38px;
+  height: auto;
+  padding: 8px 14px;
+  border: 1px solid var(--p-line);
+  border-radius: 999px;
+  box-shadow: none;
+  background: var(--p-surface);
+  color: var(--p-text-2);
+  font: 700 .8125rem/1.2 var(--sans);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.profilePage .prChip:hover {
+  border-color: var(--ph-blue-light);
+  background: var(--p-blue-tint);
+  color: var(--ph-blue-mid);
+}
+
+.profilePage .prChip[aria-pressed="true"] {
+  border-color: var(--ph-blue);
+  background: var(--ph-blue);
+  color: var(--text-inverse);
+}
+
+.profilePage .prChip:focus-visible {
+  outline: 2px solid var(--ph-blue-light);
+  outline-offset: 2px;
+}
+
 /* ---------- Related news ---------- */
 .prNews {
   display: grid;
@@ -459,8 +619,10 @@
 .prNews li {
   display: grid;
   gap: 4px;
-  padding: 16px 0;
+  padding: 16px 0 16px 16px;
   border-top: 1px solid var(--p-line-soft);
+  border-left: 3px solid transparent;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .prNews li:first-child {
@@ -469,6 +631,10 @@
 }
 
 .prNews li:last-child { padding-bottom: 0; }
+
+.prNews li:hover {
+  border-left-color: var(--ph-blue-light);
+}
 
 .prNews a {
   color: var(--ph-blue-light);
@@ -508,12 +674,18 @@
 
 .prManage summary::before {
   content: '▸';
-  color: var(--ph-gold);
+  color: var(--ph-blue-light);
   transition: transform 0.15s ease;
 }
 
 .prManage[open] summary::before {
   transform: rotate(90deg);
+}
+
+.prManage summary:focus-visible {
+  outline: 2px solid var(--ph-blue-light);
+  outline-offset: 4px;
+  border-radius: var(--p-radius-md);
 }
 
 .prManageList {
@@ -553,9 +725,10 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  background: linear-gradient(90deg, var(--p-blue-tint) 0%, var(--p-surface) 70%);
 }
 
-.prExportCard .prCardHint { margin: 4px 0 0; }
+.prExportCard .prCardHint { margin: 6px 0 0 44px; }
 
 .prExports {
   display: flex;
@@ -676,7 +849,7 @@
 }
 
 .profilePage .csPanel {
-  border-inline-start: 3px solid var(--ph-gold);
+  border-inline-start: 3px solid var(--ph-blue-light);
 }
 
 .csDisclaimer {
@@ -747,13 +920,13 @@
 }
 
 .csRecord:hover {
-  border-left-color: var(--ph-gold);
+  border-left-color: var(--ph-blue);
   box-shadow: var(--p-shadow-md);
 }
 
 .csRecord.selected {
   border-color: var(--ph-blue-light);
-  border-left-color: var(--ph-gold);
+  border-left-color: var(--ph-blue);
   background: color-mix(in srgb, var(--ph-blue-light) 6%, var(--ph-white));
 }
 
@@ -1050,7 +1223,7 @@
 
 .csHistory summary::before {
   content: '▸';
-  color: var(--ph-gold);
+  color: var(--ph-blue-light);
   transition: transform 0.15s ease;
 }
 
@@ -1268,20 +1441,29 @@
   gap: 6px;
   padding: 9px var(--profile-padding);
   border-top: 1px solid var(--line-soft);
+  background: var(--p-inset);
+  border-radius: 0 0 var(--p-radius-lg) var(--p-radius-lg);
 }
 
 .profilePage .prTabs .profileAction {
   border-color: transparent;
+  background: var(--ph-blue);
+  color: var(--text-inverse);
   min-width: 0;
   min-height: 44px;
   overflow-wrap: anywhere;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 .profilePage .prTabs svg { flex: none; }
+.profilePage .prTabs .profileAction:hover:not([aria-current="page"]) {
+  background: var(--ph-blue-mid);
+}
 .profilePage .prTabs .profileAction[aria-current="page"],
 .profilePage .prTabs .profileAction[aria-current="page"]:hover {
-  border-color: var(--ph-blue);
-  background: var(--ph-blue);
-  color: var(--text-inverse);
+  border-color: var(--ph-gold-light);
+  background: var(--ph-gold-light);
+  color: var(--ph-blue);
+  box-shadow: 0 2px 8px rgba(10, 29, 66, 0.22);
 }
 
 @media (max-width: 760px) {
@@ -1289,6 +1471,8 @@
   .profilePage .prTabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .profilePage .prTabs .profileAction { justify-content: flex-start; text-align: start; padding-inline: 8px; }
   .profilePage .prHero .profileIdentityActions { width: 100%; }
+  .prSnapshot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prSnapshot > :first-child { grid-column: 1 / -1; }
 }
 
 @media (max-width: 460px) {
@@ -1302,10 +1486,21 @@
     text-align: center;
     overflow-wrap: normal;
   }
+  .prExportCard .prCardHint { margin-left: 0; }
 }
 
 @media (max-width: 640px) {
   .prToolbar { grid-template-columns: minmax(0, 1fr); }
+
+  /* Chips scroll sideways on phones instead of stacking into a tall block */
+  .prChips {
+    flex-wrap: nowrap;
+    margin-inline: -14px;
+    padding: 2px 14px 6px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .profilePage .prChip { flex: 0 0 auto; }
 }
 
 .prIndicators {
@@ -1343,15 +1538,17 @@
   min-width: 0;
   padding: clamp(10px, 2cqi, 16px);
   border: 1px solid var(--line-soft);
+  border-top: 3px solid var(--indicator-accent);
   border-radius: var(--p-radius-md);
   background: var(--indicator-surface);
   box-shadow: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .prIndicators .kpiCard::after { content: none; }
 
 .prIndicators .kpiCard:hover {
-  box-shadow: none;
+  box-shadow: var(--p-shadow-sm);
   transform: none;
 }
 
@@ -1499,8 +1696,11 @@
 }
 
 .profilePage .prResultCount {
-  color: var(--text-muted);
-  font: 650 .8125rem/1.4 var(--sans);
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--p-blue-tint-2);
+  color: var(--ph-blue-mid);
+  font: 700 .8125rem/1.4 var(--sans);
   font-variant-numeric: tabular-nums;
 }
 

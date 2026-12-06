@@ -33,6 +33,13 @@ const sectionDetails = {
   'legislative-records': { label: 'Legislative Records', Icon: ScrollTextIcon },
   accomplishments: { label: 'Accomplishments', Icon: CircleCheckIcon },
 }
+const recordTypes = [
+  { value: 'ALL', label: 'All records' },
+  { value: 'PROJECT_COMPLETION', label: 'Project Completion' },
+  { value: 'BUDGET_ALLOCATION', label: 'Budget Allocation' },
+  { value: 'COA_FINDING', label: 'COA Audit Findings' },
+  { value: 'ACCOMPLISHMENT', label: 'Accomplishments' },
+]
 
 function exportLedger(entries, profile, type) {
   const data = type === 'json'
@@ -84,6 +91,15 @@ function Pager({ paged, onChange, label }) {
       <p>Showing <strong>{paged.from}–{paged.to}</strong> of <strong>{paged.total}</strong> records</p>
       {paged.totalPages > 1 && <PaginationMini page={paged.safePage} totalPages={paged.totalPages} onChange={onChange} />}
     </nav>
+  )
+}
+
+function CardTitle({ icon: Icon, id, children }) {
+  return (
+    <h2 className="prCardTitle" id={id}>
+      {Icon && <span className="prTitleIcon" aria-hidden="true"><Icon size={18} /></span>}
+      <span>{children}</span>
+    </h2>
   )
 }
 
@@ -227,6 +243,12 @@ export default function PoliticianProfilePage({
     } catch (error) { setRecordState({ status: 'error', message: error.message }) }
   }
 
+  function goToSection(event, value) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    onSectionChange(value)
+  }
+
   if (archived) {
     return (
       <section className="profileFrame profilePage">
@@ -260,6 +282,7 @@ export default function PoliticianProfilePage({
   const term = profile ? `${profile.termStart ? recordDate(profile.termStart) : 'Start date unverified'} – ${profile.termEnd ? recordDate(profile.termEnd) : 'End date unverified'}` : ''
   const termEnded = Boolean(profile?.termEnd && profile.termEnd < new Date().toISOString().slice(0, 10))
   const displayName = formatDisplayName(profile?.fullName || '')
+  const termKnown = Boolean(profile?.termStart || profile?.termEnd)
 
   return (
     <section className="profileFrame profilePage">
@@ -285,15 +308,27 @@ export default function PoliticianProfilePage({
               {displayName.needsReview && <p className="prNotice">Name formatting requires review</p>}
               {termEnded && <p className="prNotice">This term has ended. Current office information may be outdated.</p>}
             </ProfileHeader>
+
+            <dl className="prSnapshot" aria-label="Profile snapshot">
+              <div className={`prStat${termEnded ? ' isAlert' : ''}`}>
+                <dt>Recorded term</dt>
+                <dd>{termKnown ? term : 'Unavailable'}</dd>
+              </div>
+              <a className="prStat isLink" href={profileHref('accountability')} onClick={(event) => goToSection(event, 'accountability')}>
+                <dt>Accountability records</dt>
+                <dd>{recordsLoading ? '…' : publicEntries.length}</dd>
+              </a>
+              <div className="prStat">
+                <dt>Related news</dt>
+                <dd>{relatedNews.length}</dd>
+              </div>
+            </dl>
+
             <nav className="prTabs" aria-label="Profile sections">
               {profileSections.map(value => {
                 const { label, Icon } = sectionDetails[value]
                 return <a className="profileAction" key={value} href={profileHref(value)}
-                  aria-current={section === value ? 'page' : undefined} onClick={event => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                    event.preventDefault()
-                    onSectionChange(value)
-                  }}>
+                  aria-current={section === value ? 'page' : undefined} onClick={(event) => goToSection(event, value)}>
                   <Icon size={16} aria-hidden="true" />
                   <span>{label}</span>
                 </a>
@@ -304,15 +339,15 @@ export default function PoliticianProfilePage({
 
           {section === 'overview' && <div className="prLayout">
               <section className="prCard prBio">
-                <h2 className="prCardTitle">Biography</h2>
+                <CardTitle icon={FileTextIcon}>Biography</CardTitle>
                 <ProfileBiography biography={profile.biography} review={citationReviews.get(politicianId)} />
               </section>
               <aside className="prCard prAside" aria-labelledby="politician-office-title">
-                <h2 className="prCardTitle" id="politician-office-title">Office details</h2>
+                <CardTitle icon={ShieldCheckIcon} id="politician-office-title">Office details</CardTitle>
                 <dl className="profileDetailList">
                   {!profile.jurisdiction && <div><dt>Jurisdiction</dt><dd>{jurisdiction}</dd></div>}
                   {!profile.partyAffiliation && <div><dt>Party</dt><dd>{party}</dd></div>}
-                  <div><dt>Recorded term</dt><dd>{profile.termStart || profile.termEnd ? term : 'Term dates unavailable'}</dd></div>
+                  <div><dt>Recorded term</dt><dd>{termKnown ? term : 'Term dates unavailable'}</dd></div>
                 </dl>
                 {showCongressHistory && <div className="prMembership">
                   <h3>Congressional service</h3>
@@ -321,7 +356,7 @@ export default function PoliticianProfilePage({
               </aside>
 
               <section className="prCard prNewsCard" aria-label="Related published news">
-                <h2 className="prCardTitle">Related government news</h2>
+                <CardTitle icon={ScrollTextIcon}>Related government news</CardTitle>
                 {relatedNews.length === 0 ? (
                   <p className="prMuted prEmptyState">No reviewed news articles are linked to this politician.</p>
                 ) : (
@@ -345,7 +380,7 @@ export default function PoliticianProfilePage({
             </div>
               <section className="prCard prTimeline" aria-labelledby="accountability-records-title" aria-busy={recordsLoading}>
                 <div className="prCardHead">
-                  <h2 className="prCardTitle" id="accountability-records-title">Accountability records</h2>
+                  <CardTitle icon={ShieldCheckIcon} id="accountability-records-title">Accountability records</CardTitle>
                   {!recordsLoading && !accomplishments.error && state.status !== 'error' && <span className="prResultCount" aria-live="polite">
                     {recordsPaged.total} {recordsPaged.total === 1 ? 'record' : 'records'}
                   </span>}
@@ -358,16 +393,15 @@ export default function PoliticianProfilePage({
                       <input type="search" value={recordQuery} onChange={(event) => { setRecordQuery(event.target.value); setRecordPage(1) }} placeholder="Title, category, description, or year" />
                     </div>
                   </label>
-                  <label className="prField">
-                    <span>Record type</span>
-                    <select value={recordType} onChange={(event) => { setRecordType(event.target.value); setRecordPage(1) }}>
-                      <option value="ALL">All records</option>
-                      <option value="PROJECT_COMPLETION">Project Completion</option>
-                      <option value="BUDGET_ALLOCATION">Budget Allocation</option>
-                      <option value="COA_FINDING">COA Audit Findings</option>
-                      <option value="ACCOMPLISHMENT">Accomplishments</option>
-                    </select>
-                  </label>
+                  <div className="prField">
+                    <span id="record-type-label">Record type</span>
+                    <div className="prChips" role="group" aria-labelledby="record-type-label">
+                      {recordTypes.map(({ value, label }) => (
+                        <button key={value} type="button" className="prChip" aria-pressed={recordType === value}
+                          onClick={() => { setRecordType(value); setRecordPage(1) }}>{label}</button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
                 <AccountabilityRecords entries={recordsPaged.pageItems} reviews={citationReviews} loading={recordsLoading} emptyMessage={state.status === 'error' || accomplishments.error ? 'Some records could not be loaded.' : recordType === 'COA_FINDING' && !recordQuery.trim() ? 'No COA findings available.' : 'No accountability records match this selection.'} />
@@ -402,7 +436,7 @@ export default function PoliticianProfilePage({
               )}
               <section className="prCard prExportCard">
                 <div>
-                  <h2 className="prCardTitle">Export records</h2>
+                  <CardTitle icon={FolderIcon}>Export records</CardTitle>
                   <p className="prCardHint">Download this politician’s published timeline.</p>
                 </div>
                 <div className="prExports">
@@ -429,11 +463,11 @@ export default function PoliticianProfilePage({
               {isAdmin && (
                 <section className="prCard" aria-label="Congress drafts pending verification">
                   <div className="prCardHead">
-                    <h2 className="prCardTitle">Congress records awaiting verification</h2>
+                    <CardTitle icon={ScrollTextIcon}>Congress records awaiting verification</CardTitle>
                     <span className="prCount">{congressDrafts.length}</span>
                   </div>
                   {congressDrafts.length === 0 && (
-                    <p className="prMuted">No linked drafts. Open a membership or authored bill in the Congress source panel to create one.</p>
+                    <p className="prMuted prEmptyState">No linked drafts. Open a membership or authored bill in the Congress source panel to create one.</p>
                   )}
                   <div className="prDraftList">
                     {draftsPaged.pageItems.map((draft) => (
@@ -498,7 +532,7 @@ export default function PoliticianProfilePage({
 
 
             {curatedBills.length > 0 && <section className="prCard" aria-label="Published legislative records">
-              <h2 className="prCardTitle">Published legislative records</h2>
+              <CardTitle icon={ScrollTextIcon}>Published legislative records</CardTitle>
               <AccountabilityRecords entries={curatedPaged.pageItems} reviews={citationReviews} />
               <Pager paged={curatedPaged} onChange={setCuratedPage} label="Published legislation pagination" />
             </section>}

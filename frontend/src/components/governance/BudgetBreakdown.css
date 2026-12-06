@@ -47,17 +47,13 @@
 }
 
 .budgetBreakdownIntro { margin: 0 0 14px; }
-.budgetBreakdownSummary,
-.budgetBreakdownAllocations > li {
+.budgetBreakdownSummary {
   padding: clamp(12px, 2.4vw, 18px);
   background: var(--bg-surface, #fffdf8);
   border: 1px solid var(--line-soft, #e4ddcc);
   border-radius: var(--radius-md, 12px);
-}
-
-.budgetBreakdownSummary {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 20px;
@@ -65,19 +61,32 @@
 
 .budgetBreakdownSummary div { display: grid; gap: 3px; min-width: 0; }
 .budgetBreakdownSummary strong { font-size: clamp(1.2rem, 4.5vw, 1.65rem); }
+.budgetBreakdownSummary > span { color: var(--muted, #53617a); font-size: 0.875rem; }
 .budgetBreakdownSummary strong,
-.budgetAllocationHeading strong { color: var(--ph-blue, #122a58); overflow-wrap: anywhere; }
+.budgetAllocationHeading strong {
+  color: var(--ph-blue, #122a58);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 .budgetBreakdownAllocations { list-style: none; margin: 14px 0 0; padding: 0; }
 .budgetBreakdownAllocations > li {
   padding: 14px 0;
-  border: 0;
   border-top: 1px solid var(--line-soft);
-  border-radius: 0;
-  background: transparent;
 }
-.budgetAllocationHeading { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 16px; }
-.budgetAllocationHeading h3 { margin: 0; font-size: 0.95rem; min-width: 0; overflow-wrap: anywhere; }
-.budgetAllocationHeading strong { flex: 0 1 auto; }
+.budgetAllocationHeading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
+.budgetAllocationHeading h3 {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+.budgetAllocationHeading strong {
+  flex: none;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+  text-align: end;
+}
 .budgetAllocationMetadata { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; }
 .budgetAllocationMetadata,
 .budgetAllocationNoSource { color: var(--muted, #53617a); font-size: 0.81rem; overflow-wrap: anywhere; }
@@ -92,5 +101,6 @@
 }
 
 @media (max-width: 520px) {
-  .budgetAllocationHeading { flex-direction: column; }
+  .budgetAllocationHeading { display: grid; }
+  .budgetAllocationHeading strong { margin-inline-start: 0; text-align: start; }
 }
