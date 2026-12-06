@@ -1,6 +1,7 @@
 package com.politikapp.backend.politician.controller;
 
 import com.politikapp.backend.auth.security.AuthPrincipal;
+import com.politikapp.backend.common.AdminMutationReceipts;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.dto.CreatePoliticianRequest;
 import com.politikapp.backend.politician.dto.PoliticianDuplicateCandidate;
@@ -30,8 +31,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/politicians")
 public class PoliticianController {
     private final PoliticianService politicianService;
-    public PoliticianController(PoliticianService politicianService) {
+    private final AdminMutationReceipts receipts;
+    public PoliticianController(PoliticianService politicianService, AdminMutationReceipts receipts) {
         this.politicianService = politicianService;
+        this.receipts = receipts;
     }
 
     @GetMapping
@@ -67,23 +70,29 @@ public class PoliticianController {
     }
 
     @PostMapping
-    public ResponseEntity<PoliticianResponse> createPolitician(
+    public ResponseEntity<?> createPolitician(
             @jakarta.validation.Valid @RequestBody CreatePoliticianRequest request,
             @RequestHeader(name = "Duplicate-Confirmation", required = false) String confirmation,
+            @RequestHeader(name = "Idempotency-Key", required = false) UUID requestKey,
             Authentication authentication
     ) {
-        PoliticianResponse created = politicianService.createPolitician(request, authenticatedUserId(authentication), confirmation);
+        UUID adminId = authenticatedUserId(authentication);
+        Object created = receipts.run(adminId, requestKey, "politician:create", request,
+                () -> politicianService.createPolitician(request, adminId, confirmation));
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<PoliticianResponse> updatePolitician(
+    public ResponseEntity<?> updatePolitician(
             @PathVariable UUID id,
             @jakarta.validation.Valid @RequestBody UpdatePoliticianRequest updates,
             @RequestHeader(name = "Duplicate-Confirmation", required = false) String confirmation,
+            @RequestHeader(name = "Idempotency-Key", required = false) UUID requestKey,
             Authentication authentication
     ) {
-        return ResponseEntity.ok(politicianService.updatePolitician(id, updates, authenticatedUserId(authentication), confirmation));
+        UUID adminId = authenticatedUserId(authentication);
+        return ResponseEntity.ok(receipts.run(adminId, requestKey, "politician:update:" + id, updates,
+                () -> politicianService.updatePolitician(id, updates, adminId, confirmation)));
     }
 
     @org.springframework.web.bind.annotation.DeleteMapping("/{id}")

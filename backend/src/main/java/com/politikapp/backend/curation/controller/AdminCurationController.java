@@ -2,7 +2,7 @@ package com.politikapp.backend.curation.controller;
 
 import com.politikapp.backend.auth.security.AuthPrincipal;
 import com.politikapp.backend.common.HttpResponseException;
-import com.politikapp.backend.politician.entity.TimelineEntry;
+import com.politikapp.backend.common.AdminMutationReceipts;
 import com.politikapp.backend.curation.dto.AdminCurationDtos.*;
 import com.politikapp.backend.curation.dto.AdminCurationSummaryResponse;
 import com.politikapp.backend.curation.service.AdminCurationService;
@@ -20,36 +20,40 @@ import java.util.UUID;
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminCurationController {
     private final AdminCurationService adminCurationService;
+    private final AdminMutationReceipts receipts;
 
-    public AdminCurationController(AdminCurationService adminCurationService) {
+    public AdminCurationController(AdminCurationService adminCurationService, AdminMutationReceipts receipts) {
         this.adminCurationService = adminCurationService;
+        this.receipts = receipts;
     }
 
     /**
      * Direct Admin CRUD: Add a verified curated metric (bills, projects, budgets, COA audits).
      */
     @PostMapping("/curation/metrics")
-    public ResponseEntity<TimelineEntry> addCuratedMetric(
+    public ResponseEntity<?> addCuratedMetric(
             @Valid @RequestBody AdminMetricUpsertRequest request,
+            @RequestHeader(name = "Idempotency-Key", required = false) UUID requestKey,
             @AuthenticationPrincipal AuthPrincipal principal
     ) {
         UUID adminId = adminId(principal);
-        TimelineEntry entry = adminCurationService.addCuratedMetric(request, adminId);
-        return ResponseEntity.ok(entry);
+        return ResponseEntity.ok(receipts.run(adminId, requestKey, "accountability:publish", request,
+                () -> adminCurationService.addCuratedMetric(request, adminId)));
     }
 
     /**
      * Direct Admin CRUD: Update an existing published metric.
      */
     @PutMapping("/curation/metrics/{timelineId}")
-    public ResponseEntity<TimelineEntry> updateCuratedMetric(
+    public ResponseEntity<?> updateCuratedMetric(
             @PathVariable UUID timelineId,
             @Valid @RequestBody AdminMetricUpsertRequest request,
+            @RequestHeader(name = "Idempotency-Key", required = false) UUID requestKey,
             @AuthenticationPrincipal AuthPrincipal principal
     ) {
         UUID adminId = adminId(principal);
-        TimelineEntry entry = adminCurationService.updateCuratedMetric(timelineId, request, adminId);
-        return ResponseEntity.ok(entry);
+        return ResponseEntity.ok(receipts.run(adminId, requestKey, "accountability:update:" + timelineId, request,
+                () -> adminCurationService.updateCuratedMetric(timelineId, request, adminId)));
     }
 
     /**

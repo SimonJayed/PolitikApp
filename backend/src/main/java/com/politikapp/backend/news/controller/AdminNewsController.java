@@ -1,6 +1,7 @@
 package com.politikapp.backend.news.controller;
 
 import com.politikapp.backend.auth.security.AuthPrincipal;
+import com.politikapp.backend.common.AdminMutationReceipts;
 import com.politikapp.backend.news.dto.NewsDtos.AdminNewsSummaryResponse;
 import com.politikapp.backend.news.dto.NewsDtos.NewsArticleResponse;
 import com.politikapp.backend.news.dto.NewsDtos.RejectArticleRequest;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,15 +31,18 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminNewsController {
     private final AdminNewsService adminNewsService;
+    private final AdminMutationReceipts receipts;
     private final com.politikapp.backend.news.service.NewsRetrievalJob retrievalJob;
     private final com.politikapp.backend.news.service.GovernmentNewsRetrievalService retrievalService;
 
     public AdminNewsController(AdminNewsService adminNewsService,
             com.politikapp.backend.news.service.NewsRetrievalJob retrievalJob,
-            com.politikapp.backend.news.service.GovernmentNewsRetrievalService retrievalService) {
+            com.politikapp.backend.news.service.GovernmentNewsRetrievalService retrievalService,
+            AdminMutationReceipts receipts) {
         this.adminNewsService = adminNewsService;
         this.retrievalJob = retrievalJob;
         this.retrievalService = retrievalService;
+        this.receipts = receipts;
     }
 
     @GetMapping
@@ -129,15 +134,21 @@ public class AdminNewsController {
     }
 
     @PostMapping("/sources")
-    public SourceResponse createSource(@Valid @RequestBody com.politikapp.backend.news.dto.NewsDtos.SourceRequest request,
+    public Object createSource(@Valid @RequestBody com.politikapp.backend.news.dto.NewsDtos.SourceRequest request,
+            @RequestHeader(name = "Idempotency-Key", required = false) UUID requestKey,
             @AuthenticationPrincipal AuthPrincipal principal) {
-        return adminNewsService.saveSource(null, request, userId(principal));
+        UUID adminId = userId(principal);
+        return receipts.run(adminId, requestKey, "news-source:create", request,
+                () -> adminNewsService.saveSource(null, request, adminId));
     }
 
     @PatchMapping("/sources/{id}")
-    public SourceResponse updateSource(@PathVariable UUID id,
+    public Object updateSource(@PathVariable UUID id,
             @Valid @RequestBody com.politikapp.backend.news.dto.NewsDtos.SourceRequest request,
+            @RequestHeader(name = "Idempotency-Key", required = false) UUID requestKey,
             @AuthenticationPrincipal AuthPrincipal principal) {
-        return adminNewsService.saveSource(id, request, userId(principal));
+        UUID adminId = userId(principal);
+        return receipts.run(adminId, requestKey, "news-source:update:" + id, request,
+                () -> adminNewsService.saveSource(id, request, adminId));
     }
 }

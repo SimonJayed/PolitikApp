@@ -2,6 +2,7 @@ package com.politikapp.backend.congress;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.politikapp.backend.auth.security.AuthPrincipal;
+import com.politikapp.backend.common.AdminMutationReceipts;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.dto.CreatePoliticianRequest;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -33,10 +34,12 @@ public class CongressController {
     private final CongressBulkLinkPreview bulkPreview;
     private final CongressBulkLinkService bulkLinks;
     private final CongressPublicService publicRecords;
+    private final AdminMutationReceipts receipts;
 
     public CongressController(CongressImportService imports, CongressStore store, CongressProfileService profiles,
                               CongressPreview previews, CongressBulkLinkPreview bulkPreview,
-                              CongressBulkLinkService bulkLinks, CongressPublicService publicRecords) {
+                              CongressBulkLinkService bulkLinks, CongressPublicService publicRecords,
+                              AdminMutationReceipts receipts) {
         this.imports = imports;
         this.store = store;
         this.profiles = profiles;
@@ -44,6 +47,7 @@ public class CongressController {
         this.bulkPreview = bulkPreview;
         this.bulkLinks = bulkLinks;
         this.publicRecords = publicRecords;
+        this.receipts = receipts;
     }
 
     @GetMapping("/configuration")
@@ -155,11 +159,14 @@ public class CongressController {
     }
 
     @PostMapping("/drafts/{id}/publish")
-    public com.politikapp.backend.politician.entity.TimelineEntry publishDraft(@PathVariable UUID id,
+    public Object publishDraft(@PathVariable UUID id,
             @Valid @RequestBody PublishDraftRequest request,
+            @RequestHeader(name = "Idempotency-Key", required = false) UUID requestKey,
             @AuthenticationPrincipal AuthPrincipal principal) {
-        return profiles.publishDraft(id, request.sourceUrl(), request.verificationNotes(),
-                request.verifiedStatus(), request.summary(), adminId(principal));
+        UUID adminId = adminId(principal);
+        return receipts.run(adminId, requestKey, "congress-draft:publish:" + id, request,
+                () -> profiles.publishDraft(id, request.sourceUrl(), request.verificationNotes(),
+                        request.verifiedStatus(), request.summary(), adminId));
     }
 
     @PutMapping("/records/{id}/verification")

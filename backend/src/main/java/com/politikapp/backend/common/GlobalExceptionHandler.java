@@ -23,6 +23,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpResponseException.class)
     public ResponseEntity<ApiErrorResponse> handleHttpResponseException(HttpResponseException exception) {
+        if (exception.getStatus() >= 500) {
+            log.warn("Backend operation returned HTTP {}", exception.getStatus(), exception);
+            return ResponseEntity.status(exception.getStatus())
+                    .body(ApiErrorResponse.of(exception.getStatus(), "PolitikApp is temporarily unavailable. Please try again."));
+        }
         return ResponseEntity
                 .status(exception.getStatus())
                 .body(ApiErrorResponse.of(exception.getStatus(), exception.getMessage()));
@@ -44,7 +49,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleConstraintViolationException(ConstraintViolationException exception) {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
-                .body(ApiErrorResponse.of(HttpStatus.BAD_REQUEST.value(), exception.getMessage()));
+                .body(ApiErrorResponse.of(HttpStatus.BAD_REQUEST.value(), "Invalid request. Check the supplied fields."));
     }
 
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
@@ -70,7 +75,7 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiErrorResponse.of(
                         HttpStatus.INTERNAL_SERVER_ERROR.value(),
-                        "Internal Server Error: An unexpected backend error occurred."
+                        "PolitikApp could not complete the request. Please try again."
                 ));
     }
 }

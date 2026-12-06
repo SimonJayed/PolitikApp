@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import ActionButton from '../ActionButton'
 import BaseModal from '../BaseModal'
-import { API_BASE_URL, readApiResponse } from '../../api/client'
+import { API_BASE_URL, isUnconfirmed, requestApi, requestErrorMessage } from '../../api/client'
+import { requestAdminMutation } from '../../api/adminMutation'
+import RequestFeedback from '../RequestFeedback'
 import { profilePath } from '../../config/appRoutes'
 import { AFFILIATION_CLASSIFICATIONS } from '../../features/politicianAffiliation'
 import PoliticianDuplicateMatches, { PoliticianMatchDetails } from './PoliticianDuplicateMatches'
@@ -57,28 +59,15 @@ function validateProfile(fields, draft, form, originalImageUrl) {
 }
 
 function backendFieldErrors(failure, fields) {
-  if (failure.status !== 400) return {}
-  // Spring returns Bean Validation errors as "field: message" entries.
-  const violations = failure.message.split('; ')
   const errors = {}
   for (const { name, label, maxLength } of fields) {
-    const violation = violations.find(message => message.startsWith(`${name}: `))
+    const violation = failure.fields?.[name]
     if (!violation) continue
-    if (REQUIRED_ERRORS[name] && violation.endsWith('must not be blank')) errors[name] = REQUIRED_ERRORS[name]
-    else if (maxLength && violation.includes('size must be between')) errors[name] = lengthError(maxLength)
+    if (REQUIRED_ERRORS[name] && violation === 'required') errors[name] = REQUIRED_ERRORS[name]
+    else if (maxLength && violation === 'size') errors[name] = lengthError(maxLength)
     else errors[name] = `Check the ${label.toLowerCase()} and try again.`
   }
   return errors
-}
-
-function saveErrorMessage(failure) {
-  if (failure.status === 400) return 'The server could not accept this profile. Review the fields and try again.'
-  if (failure.status === 401) return 'PolitikApp could not verify your session. Copy your changes before signing in again.'
-  if (failure.status === 403) return 'You need an administrator account to save this profile.'
-  if (failure.status === 404) return 'This profile is no longer available. Check the politician directory.'
-  if (failure.status === 409) return 'This change conflicts with an existing record. Check the politician directory before trying again.'
-  if (failure instanceof TypeError) return 'PolitikApp could not reach the server. Check your connection and try again.'
-  return 'PolitikApp could not confirm the save. Check the politician directory before trying again.'
 }
 
 export default function PoliticianEditor({ politician, token, onSaved, onClose }) {
@@ -92,9 +81,12 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState({})
   const [saveError, setSaveError] = useState('')
+  const [retrySubmission, setRetrySubmission] = useState(null)
   const [preview, setPreview] = useState(null)
+  const [lookupAttempt, setLookupAttempt] = useState(null)
   const [confirmation, setConfirmation] = useState(null)
   const [review, setReview] = useState(null)
+  const [reviewAttempt, setReviewAttempt] = useState(0)
   const pending = useRef(false)
   const formRef = useRef(null)
   const saveErrorRef = useRef(null)
@@ -112,43 +104,46 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
     termEnd: (isEditing ? politician.termEnd : draft.termEnd) || null,
     excludeId: politician?.politicianId ?? null,
   }) : ''
-  const previewMatches = preview?.key === lookupKey ? preview.matches : []
+  const currentPreview = preview?.key === lookupKey ? preview : null
+  const previewMatches = currentPreview?.matches ?? []
   const reviewId = review?.candidate.politicianId
 
   useEffect(() => {
     if (!lookupKey) return undefined
     const controller = new AbortController()
-    const delay = setTimeout(() => {
-      fetch(`${API_BASE_URL}/api/politicians/duplicate-check`, {
+    const check = () => {
+      requestApi(`${API_BASE_URL}/api/politicians/duplicate-check`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: lookupKey,
         signal: controller.signal,
-      }).then(readApiResponse).then(matches => {
+      }).then(matches => {
         if (!controller.signal.aborted) setPreview({ key: lookupKey, matches })
-      }).catch(() => {
-        // The save endpoint repeats the check even if the preview request failed.
+      }).catch(error => {
+        if (!controller.signal.aborted) setPreview({ key: lookupKey, error: requestErrorMessage(error) })
       })
-    }, 550)
+    }
+    const delay = lookupAttempt?.key === lookupKey ? null : setTimeout(check, 550)
+    if (delay === null) check()
     return () => {
       clearTimeout(delay)
       controller.abort()
     }
-  }, [lookupKey, token])
+  }, [lookupKey, lookupAttempt, token])
 
   useEffect(() => {
     if (!reviewId) return undefined
     const controller = new AbortController()
-    fetch(`${API_BASE_URL}/api/politicians/${encodeURIComponent(reviewId)}/duplicate-review`, {
+    requestApi(`${API_BASE_URL}/api/politicians/${encodeURIComponent(reviewId)}/duplicate-review`, {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal,
-    }).then(readApiResponse).then(profile => {
-      if (!controller.signal.aborted) setReview(current => ({ ...current, profile }))
-    }).catch(() => {
-      if (!controller.signal.aborted) setReview(current => ({ ...current, failed: true }))
+    }).then(profile => {
+      if (!controller.signal.aborted) setReview(current => ({ ...current, profile, error: null }))
+    }).catch(error => {
+      if (!controller.signal.aborted) setReview(current => ({ ...current, error: requestErrorMessage(error) }))
     })
     return () => controller.abort()
-  }, [reviewId, token])
+  }, [reviewId, reviewAttempt, token])
 
   useEffect(() => {
     if (reviewId || confirmation) panelRef.current?.focus()
@@ -175,6 +170,10 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
   function save(event) {
     event.preventDefault()
     if (pending.current) return
+    if (retrySubmission) {
+      void submit(retrySubmission.payload, retrySubmission.duplicateConfirmation)
+      return
+    }
     const form = event.currentTarget
     const fieldErrors = validateProfile(fields, draft, form, politician?.profileImageUrl)
     const firstError = Object.keys(fieldErrors)[0]
@@ -193,9 +192,10 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
     if (pending.current) return
     pending.current = true
     setBusy(true)
+    setSaveError('')
     let saved
     try {
-      saved = await fetch(`${API_BASE_URL}/api/politicians${isEditing ? `/${politician.politicianId}` : ''}`, {
+      saved = await requestAdminMutation(`${API_BASE_URL}/api/politicians${isEditing ? `/${politician.politicianId}` : ''}`, {
         method: isEditing ? 'PUT' : 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -203,14 +203,22 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
           ...(duplicateConfirmation && { 'Duplicate-Confirmation': duplicateConfirmation }),
         },
         body: JSON.stringify(payload),
-      }).then(readApiResponse)
+      })
     } catch (failure) {
-      if (failure.status === 409 && failure.body?.code === 'POLITICIAN_DUPLICATE_REVIEW_REQUIRED') {
-        setPreview({ key: lookupKey, matches: failure.body.matches })
-        setConfirmation({ ...failure.body, payload })
+      if (failure.duplicate) {
+        setRetrySubmission(null)
+        setPreview({ key: lookupKey, matches: failure.duplicate.matches })
+        setConfirmation({ ...failure.duplicate, payload })
         return
       }
-      setConfirmation(null)
+      if (isUnconfirmed(failure)) {
+        setRetrySubmission({ payload, duplicateConfirmation })
+        setSaveError(requestErrorMessage(failure))
+        focusTarget.current = 'saveError'
+        return
+      }
+      if (!retrySubmission || ![401, 403, 429].includes(failure.status)) setRetrySubmission(null)
+      if (failure.fields) setConfirmation(null)
       const backendErrors = backendFieldErrors(failure, fields)
       const [field] = Object.keys(backendErrors)
       if (field) {
@@ -218,7 +226,7 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
         setErrors(backendErrors)
       } else {
         focusTarget.current = 'saveError'
-        setSaveError(saveErrorMessage(failure))
+        setSaveError(requestErrorMessage(failure, 'PolitikApp could not save this profile. Please try again.'))
       }
       return
     } finally {
@@ -230,6 +238,7 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
   }
 
   function returnToEditing() {
+    if (retrySubmission) return
     focusTarget.current = 'fullName'
     setConfirmation(null)
     setReview(null)
@@ -245,12 +254,15 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
       : isEditing ? 'Edit politician' : 'Add politician'
 
   return <BaseModal isOpen title={title}
-    onClose={review ? closeReview : confirmation ? returnToEditing : onClose} isDismissDisabled={busy}>
+    onClose={review ? closeReview : confirmation ? returnToEditing : onClose} isDismissDisabled={busy || Boolean(confirmation && retrySubmission)}>
     {review ? <section className="politicianEditor politicianDuplicatePanel" ref={panelRef} tabIndex={-1} aria-label={title}>
       <PoliticianMatchDetails profile={review.profile ?? review.candidate} />
       {review.profile?.partyAffiliation && <p>{review.profile.partyAffiliation}</p>}
       {review.profile?.biography && <p>{review.profile.biography}</p>}
-      {review.failed ? <p role="status">Additional profile details are unavailable.</p>
+      {review.error ? <RequestFeedback message={review.error} onRetry={() => {
+        setReview(current => ({ ...current, error: null }))
+        setReviewAttempt(attempt => attempt + 1)
+      }} />
         : !review.profile && <p role="status">Loading profile details…</p>}
       <div className="politicianEditorActions">
         {review.candidate.status !== 'ARCHIVED' && <a href={profilePath(reviewId)} target="_blank" rel="noopener noreferrer">
@@ -271,17 +283,18 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
         }} />
       </div>
       <PoliticianDuplicateMatches matches={confirmation.matches} disabled={busy} onReview={candidate => setReview({ candidate })} />
+      <RequestFeedback message={saveError} messageRef={saveErrorRef} className="politicianEditorError" />
       <div className="politicianEditorActions">
-        <button type="button" disabled={busy} onClick={returnToEditing}>Return to editing</button>
+        <button type="button" disabled={busy || Boolean(retrySubmission)} onClick={returnToEditing}>Return to editing</button>
         <ActionButton busy={busy} busyLabel="Saving profile…" type="button"
           onClick={() => submit(confirmation.payload, confirmation.confirmation)}>
-          {isEditing ? 'Continue saving' : 'Continue creating'}
+          {retrySubmission ? 'Retry save' : isEditing ? 'Continue saving' : 'Continue creating'}
         </ActionButton>
       </div>
     </section> : <form className="politicianEditor" noValidate onSubmit={save} ref={formRef}>
       <p className="politicianEditorHelp">Fields marked with an asterisk (<span className="politicianEditorRequired">*</span>) are required.</p>
       {Object.keys(errors).length > 0 && <p className="politicianEditorError" role="alert">Review the highlighted fields.</p>}
-      <fieldset aria-label="Politician profile" className="politicianEditorFields" disabled={busy}>
+      <fieldset aria-label="Politician profile" className="politicianEditorFields" disabled={busy || Boolean(retrySubmission)}>
         {fields.map(({ name, label, maxLength, type, wide, placeholder, help, required }) => {
           const fieldId = `${id}-${name}`
           const error = errors[name]
@@ -312,15 +325,20 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
       <div className="politicianDuplicateAnnouncement" role="status">
         {previewMatches.length > 0 && 'Potential duplicate politician detected. Matching profiles are available for review.'}
       </div>
+      <RequestFeedback message={currentPreview?.error && `Duplicate check unavailable. ${currentPreview.error}`}
+        onRetry={() => {
+          setPreview(null)
+          setLookupAttempt({ key: lookupKey })
+        }} retryLabel="Retry duplicate check" />
       {previewMatches.length > 0 && <section className="politicianDuplicateWarning" aria-labelledby={`${id}-duplicate-warning`}>
         <h3 id={`${id}-duplicate-warning`}>Potential duplicate politician detected</h3>
         <p>Review the existing profiles before {isEditing ? 'saving your changes' : 'creating a new one'}.</p>
         <PoliticianDuplicateMatches matches={previewMatches} disabled={busy} onReview={candidate => setReview({ candidate })} />
       </section>}
-      {saveError && <p className="politicianEditorError" ref={saveErrorRef} role="alert" tabIndex={-1}>{saveError}</p>}
+      <RequestFeedback message={saveError} messageRef={saveErrorRef} className="politicianEditorError" />
       <div className="politicianEditorActions">
         <button disabled={busy} type="button" onClick={onClose}>Cancel</button>
-        <ActionButton busy={busy} busyLabel="Saving profile…" type="submit">Save profile</ActionButton>
+        <ActionButton busy={busy} busyLabel="Saving profile…" type="submit">{retrySubmission ? 'Retry save' : 'Save profile'}</ActionButton>
       </div>
     </form>}
   </BaseModal>
