@@ -1,5 +1,5 @@
-import React from 'react';
 import { formatPosition, formatJurisdiction } from './positionConfig';
+import { formatPartyAffiliation } from '../../features/politicianAffiliation';
 
 function initialsFor(name) {
   if (!name) return 'P';
@@ -29,7 +29,7 @@ export default function PoliticianProfileCard({ profile, variant = 'details' }) 
           <p className="eyebrow ty-page-kicker">{formatPosition(profile.position) || 'UNSPECIFIED POSITION'}</p>
           <h2 className="ty-section-title" style={{ marginTop: '4px', marginBottom: '8px' }}>{profile.fullName}</h2>
           <p className="ty-body"><strong>Jurisdiction:</strong> {formatJurisdiction(profile.jurisdiction) || 'Unspecified'}</p>
-          <p className="ty-body"><strong>Party Affiliation:</strong> {profile.partyAffiliation || 'Party not disclosed'}</p>
+          <p className="ty-body"><strong>Party affiliation:</strong> {formatPartyAffiliation(profile.partyAffiliation)}</p>
           {profile.termStart && profile.termEnd && (
             <p className="ty-meta" style={{ marginTop: '6px' }}>
               <strong>Term:</strong> {new Date(profile.termStart).toLocaleDateString()} - {new Date(profile.termEnd).toLocaleDateString()}

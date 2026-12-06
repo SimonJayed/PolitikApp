@@ -5,6 +5,7 @@ import { CircleCheckIcon, FileTextIcon, FolderIcon, LayoutDashboardIcon, ScrollT
 import { formatJurisdiction, formatPosition } from '../../components/governance/positionConfig'
 import { KpiGrid, PaginationMini, ProfileSkeleton, StatusLine } from '../pageHelpers'
 import PoliticianEditor from '../../components/governance/PoliticianEditor'
+import { formatPartyAffiliation } from '../../features/politicianAffiliation'
 import EditSubmissionForm from '../../components/governance/EditSubmissionForm'
 import CongressProfilePanel from '../../components/governance/CongressProfilePanel'
 import CongressSourceSection from '../../components/governance/CongressSourceSection'
@@ -278,7 +279,8 @@ export default function PoliticianProfilePage({
   const recordsLoading = ['idle', 'loading'].includes(state.status) || accomplishments.politicianId !== politicianId || accomplishments.loading
   const position = profile ? (profile.position ? formatPosition(profile.position) : 'Current office unverified') : ''
   const jurisdiction = profile ? formatJurisdiction(profile.jurisdiction) || 'Unspecified jurisdiction' : ''
-  const party = profile ? profile.partyAffiliation || 'Party affiliation unavailable' : ''
+  const party = formatPartyAffiliation(profile?.partyAffiliation)
+  const hasParty = Boolean(profile?.partyAffiliation?.trim())
   const term = profile ? `${profile.termStart ? recordDate(profile.termStart) : 'Start date unverified'} – ${profile.termEnd ? recordDate(profile.termEnd) : 'End date unverified'}` : ''
   const termEnded = Boolean(profile?.termEnd && profile.termEnd < new Date().toISOString().slice(0, 10))
   const displayName = formatDisplayName(profile?.fullName || '')
@@ -301,9 +303,9 @@ export default function PoliticianProfilePage({
                   busy={isLoading && recordState.action === 'archive'} busyLabel="Archiving…" onClick={archiveProfile}>Archive profile</ActionButton>
               </> : null}>
               <p className="prOffice">{position}</p>
-              {(profile.jurisdiction || profile.partyAffiliation) && <p className="prIdentityMeta">
+              {(profile.jurisdiction || hasParty) && <p className="prIdentityMeta">
                 {profile.jurisdiction && <span>{jurisdiction}</span>}
-                {profile.partyAffiliation && <span>{party}</span>}
+                {hasParty && <span>{party}</span>}
               </p>}
               {displayName.needsReview && <p className="prNotice">Name formatting requires review</p>}
               {termEnded && <p className="prNotice">This term has ended. Current office information may be outdated.</p>}
@@ -346,7 +348,7 @@ export default function PoliticianProfilePage({
                 <CardTitle icon={ShieldCheckIcon} id="politician-office-title">Office details</CardTitle>
                 <dl className="profileDetailList">
                   {!profile.jurisdiction && <div><dt>Jurisdiction</dt><dd>{jurisdiction}</dd></div>}
-                  {!profile.partyAffiliation && <div><dt>Party</dt><dd>{party}</dd></div>}
+                  {!hasParty && <div><dt>Party</dt><dd>{party}</dd></div>}
                   <div><dt>Recorded term</dt><dd>{termKnown ? term : 'Term dates unavailable'}</dd></div>
                 </dl>
                 {showCongressHistory && <div className="prMembership">
