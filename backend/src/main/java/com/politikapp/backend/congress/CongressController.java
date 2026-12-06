@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.politikapp.backend.auth.security.AuthPrincipal;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.dto.CreatePoliticianRequest;
+import org.springframework.web.bind.annotation.RequestHeader;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -136,8 +137,9 @@ public class CongressController {
 
     @PostMapping("/people/{id}/politician")
     public Map<String, UUID> create(@PathVariable String id, @Valid @RequestBody CreatePoliticianRequest request,
+                                    @RequestHeader(name = "Duplicate-Confirmation", required = false) String confirmation,
             @AuthenticationPrincipal AuthPrincipal principal) {
-        return Map.of("politicianId", profiles.create(id, request, adminId(principal)));
+        return Map.of("politicianId", profiles.create(id, request, adminId(principal), confirmation));
     }
 
     @PostMapping("/bills/{id}/timeline-draft")

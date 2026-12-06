@@ -7,6 +7,7 @@ import static com.politikapp.backend.audit.AdminActivityLogService.privateValue;
 import com.politikapp.backend.audit.AdminActivityLogService;
 import com.politikapp.backend.common.HttpResponseException;
 import com.politikapp.backend.politician.dto.CreatePoliticianRequest;
+import com.politikapp.backend.politician.dto.PoliticianDuplicateCandidate;
 import com.politikapp.backend.politician.dto.PoliticianResponse;
 import com.politikapp.backend.politician.dto.UpdatePoliticianRequest;
 import com.politikapp.backend.politician.entity.Politician;
@@ -21,6 +22,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -30,17 +32,20 @@ public class PoliticianService {
     private final PoliticianMapper politicianMapper;
     private final ProfileEditSubmissionRepository submissionRepository;
     private final AdminActivityLogService audit;
+    private final PoliticianDuplicates duplicates;
 
     public PoliticianService(
             PoliticianRepository politicianRepository,
             PoliticianMapper politicianMapper,
             ProfileEditSubmissionRepository submissionRepository,
-            AdminActivityLogService audit
+            AdminActivityLogService audit,
+            PoliticianDuplicates duplicates
     ) {
         this.politicianRepository = politicianRepository;
         this.politicianMapper = politicianMapper;
         this.submissionRepository = submissionRepository;
         this.audit = audit;
+        this.duplicates = duplicates;
     }
 
     @Transactional(readOnly = true)
@@ -81,9 +86,10 @@ public class PoliticianService {
         return mapPoliticiansWithSubmissions(matches == null ? Collections.emptyList() : matches);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void archivePolitician(UUID id, UUID adminId) {
         var admin = audit.requireAdmin(adminId);
+        duplicates.lockWrites();
         Politician politician = politicianRepository.findForAdminChange(id)
                 .orElseThrow(() -> new HttpResponseException(404, "Politician not found."));
         if ("ARCHIVED".equals(politician.getStatus())) return;
@@ -113,21 +119,48 @@ public class PoliticianService {
                 .filter(p -> !"ARCHIVED".equals(p.getStatus())).toList(), submissionsByPolitician);
     }
 
-    @Transactional
-    public PoliticianResponse updatePolitician(UUID politicianId, UpdatePoliticianRequest updates, UUID adminId) {
+    @Transactional(readOnly = true)
+    public List<PoliticianDuplicateCandidate> findPotentialDuplicates(
+            PoliticianDuplicates.Details details, UUID exclude, UUID adminId) {
+        audit.requireAdmin(adminId);
+        return duplicates.find(details, exclude);
+    }
+
+    @Transactional(readOnly = true)
+    public PoliticianResponse reviewDuplicate(UUID politicianId, UUID adminId) {
+        audit.requireAdmin(adminId);
+        return politicianRepository.findById(politicianId)
+                .map(politicianMapper::toResponse)
+                .orElseThrow(() -> new HttpResponseException(404, "Politician not found."));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PoliticianResponse updatePolitician(UUID politicianId, UpdatePoliticianRequest updates, UUID adminId,
+                                               String confirmation) {
         var admin = audit.requireAdmin(adminId);
+        duplicates.lockWrites();
         Politician politician = politicianRepository.findForAdminChange(politicianId)
                 .orElseThrow(() -> new HttpResponseException(404, "Not Found: Politician record does not exist."));
 
-        var before = profileValues(politician);
-        politician.setFullName(updates.fullName());
         if (!"CONGRESS_DATASET".equals(politician.getProfileOrigin())
                 && (updates.position()==null || updates.position().isBlank()
                     || updates.jurisdiction()==null || updates.jurisdiction().isBlank())) {
             throw new HttpResponseException(400, "Position and jurisdiction are required for curated profiles.");
         }
-        politician.setPosition(updates.position()==null || updates.position().isBlank() ? null : updates.position().trim());
-        politician.setJurisdiction(updates.jurisdiction()==null || updates.jurisdiction().isBlank() ? null : updates.jurisdiction().trim());
+        validateName(updates.fullName());
+        String position = trimmedOrNull(updates.position());
+        String jurisdiction = trimmedOrNull(updates.jurisdiction());
+        if (!Objects.equals(politician.getFullName(), updates.fullName())
+                || !Objects.equals(politician.getPosition(), position)
+                || !Objects.equals(politician.getJurisdiction(), jurisdiction)) {
+            duplicates.requireReview(new PoliticianDuplicates.Details(updates.fullName(), position,
+                    jurisdiction, politician.getTermStart(), politician.getTermEnd()),
+                    politicianId, adminId, updates, confirmation);
+        }
+        var before = profileValues(politician);
+        politician.setFullName(updates.fullName());
+        politician.setPosition(position);
+        politician.setJurisdiction(jurisdiction);
         politician.setPartyAffiliation(updates.partyAffiliation());
         politician.setProfileImageUrl(updates.profileImageUrl());
         politician.setBiography(updates.biography());
@@ -138,15 +171,13 @@ public class PoliticianService {
         return politicianMapper.toResponse(saved);
     }
 
-    @Transactional
-    public PoliticianResponse createPolitician(CreatePoliticianRequest request, UUID adminId) {
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PoliticianResponse createPolitician(CreatePoliticianRequest request, UUID adminId, String confirmation) {
         var admin = audit.requireAdmin(adminId);
         if (request.status() != null && !List.of("ACTIVE", "INACTIVE", "ARCHIVED").contains(request.status())) {
             throw new HttpResponseException(400, "Invalid politician status.");
         }
-        if (request.fullName() == null || request.fullName().isBlank()) {
-            throw new HttpResponseException(400, "Bad Request: Full name is required.");
-        }
+        validateName(request.fullName());
         if (request.position() == null || request.position().isBlank()) {
             throw new HttpResponseException(400, "Bad Request: Position is required.");
         }
@@ -163,6 +194,10 @@ public class PoliticianService {
             throw new HttpResponseException(400, "Bad Request: Term end cannot be before term start.");
         }
 
+        duplicates.lockWrites();
+        duplicates.requireReview(new PoliticianDuplicates.Details(request.fullName(), request.position(),
+                request.jurisdiction(), request.termStart(), request.termEnd()), null, adminId, request, confirmation);
+
         Politician politician = new Politician();
         politician.setFullName(request.fullName().trim());
         politician.setPosition(request.position().trim());
@@ -178,6 +213,16 @@ public class PoliticianService {
         audit.record(admin, CREATE_PROFILE, POLITICIAN_PROFILE, saved.getPoliticianId(), saved.getFullName(), null,
                 null, profileValues(saved));
         return politicianMapper.toResponse(saved);
+    }
+
+    private static String trimmedOrNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static void validateName(String fullName) {
+        if (PoliticianNameSimilarity.parse(fullName).words().isEmpty()) {
+            throw new HttpResponseException(400, "fullName: Enter a name with letters or numbers.");
+        }
     }
 
     private static Map<String, Object> profileValues(Politician politician) {

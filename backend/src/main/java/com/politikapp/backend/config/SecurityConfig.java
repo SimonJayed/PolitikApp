@@ -58,6 +58,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/reputation/**", "/api/module3/**").hasRole("ADMIN")
                         .requestMatchers("/api/challenges/**", "/api/moderation/appeal").denyAll()
+                        .requestMatchers(HttpMethod.GET, "/api/politicians/*/duplicate-review").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/politicians/**").permitAll()
                         .requestMatchers("/api/politicians/**").hasRole("ADMIN")
                         .requestMatchers("/api/submissions/**", "/api/moderation/**").hasRole("ADMIN")
@@ -78,7 +79,7 @@ public class SecurityConfig {
                 .filter(origin -> !origin.isBlank())
                 .toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Duplicate-Confirmation"));
         configuration.setAllowCredentials(false);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

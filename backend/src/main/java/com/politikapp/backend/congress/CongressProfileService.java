@@ -9,6 +9,7 @@ import com.politikapp.backend.politician.dto.CreatePoliticianRequest;
 import com.politikapp.backend.politician.entity.TimelineEntry;
 import com.politikapp.backend.politician.repository.PoliticianRepository;
 import com.politikapp.backend.politician.repository.TimelineEntryRepository;
+import com.politikapp.backend.politician.service.PoliticianDuplicates;
 import com.politikapp.backend.politician.service.PoliticianService;
 import java.nio.charset.StandardCharsets;
 import java.net.URI;
@@ -20,6 +21,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Explicit administrator actions only: no fuzzy auto-merges or overwriting curated profiles. */
@@ -32,16 +34,18 @@ public class CongressProfileService {
     private final JdbcTemplate jdbc;
     private final PoliticianRepository politicians;
     private final PoliticianService politicianService;
+    private final PoliticianDuplicates duplicates;
     private final TimelineEntryRepository timelines;
     private final AdminActivityLogService audit;
 
     public CongressProfileService(CongressStore store, JdbcTemplate jdbc, PoliticianRepository politicians,
                                   PoliticianService politicianService, TimelineEntryRepository timelines,
-                                  AdminActivityLogService audit) {
+                                  AdminActivityLogService audit, PoliticianDuplicates duplicates) {
         this.store = store;
         this.jdbc = jdbc;
         this.politicians = politicians;
         this.politicianService = politicianService;
+        this.duplicates = duplicates;
         this.timelines = timelines;
         this.audit = audit;
     }
@@ -94,19 +98,19 @@ public class CongressProfileService {
         return linked;
     }
 
-    @Transactional
-    public UUID create(String personId, CreatePoliticianRequest request, UUID adminId) {
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public UUID create(String personId, CreatePoliticianRequest request, UUID adminId, String confirmation) {
+        duplicates.lockWrites();
         lockPerson(personId);
         var person = store.get(personId);
         if (!person.path("politicianId").isNull()) return UUID.fromString(person.path("politicianId").asText());
         // Missing office/jurisdiction/personal term dates must be supplied and verified by an admin.
         // Congress session dates alone cannot establish an individual's exact term.
         String name = normalize(request.fullName());
-        jdbc.queryForList("select pg_advisory_xact_lock(hashtextextended(?, 0))", "open-congress-person-name:" + name);
         if (politicians.findAllByOrderByFullNameAsc().stream().anyMatch(p -> normalize(p.getFullName()).equals(name))) {
             throw new HttpResponseException(409, "A politician with this name exists. Review and link the existing profile instead.");
         }
-        UUID id = politicianService.createPolitician(request, adminId).politicianId();
+        UUID id = politicianService.createPolitician(request, adminId, confirmation).politicianId();
         politicians.flush();
         return attach(personId, id);
     }

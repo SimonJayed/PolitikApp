@@ -58,6 +58,83 @@
 
 .politicianEditorActions button { min-height: 44px; }
 
+.politicianDuplicateAnnouncement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.politicianDuplicateWarning {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.politicianDuplicateWarning h3 {
+  font: 650 .9375rem/1.4 var(--sans);
+  color: var(--text-primary);
+}
+
+.politicianDuplicateWarning :is(h3, p),
+.politicianDuplicatePanel p,
+.politicianMatchDetails p { margin: 0; }
+
+.politicianDuplicatePanel p,
+.politicianDuplicateWarning p {
+  color: var(--text-secondary);
+  font: 400 .875rem/1.5 var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.politicianDuplicateMatches {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.politicianDuplicateMatches li,
+.politicianMatchDetails {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  align-items: flex-start;
+}
+
+.politicianDuplicateMatches li {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.politicianMatchDetails {
+  flex: 1 1 13rem;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.politicianMatchDetails img {
+  flex: 0 0 48px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}
+
+.politicianDuplicateMatches button { min-height: 44px; }
+.politicianDuplicatePanel:focus { outline: 2px solid var(--ph-blue-light); outline-offset: 2px; }
+.politicianDuplicatePanel .politicianEditorActions { align-items: center; }
+.politicianDuplicatePanel > .politicianMatchDetails { flex: initial; }
+.politicianDuplicatePanel a { text-decoration: underline; text-underline-offset: .2em; }
+.politicianDuplicateDraft { display: grid; gap: 4px; }
+.politicianDuplicateDraft > .ty-label { font-weight: 600; }
+
 @media (max-width: 560px) {
   .politicianEditorFields { grid-template-columns: minmax(0, 1fr); }
   .politicianEditorActions > button { flex: 1 1 auto; }

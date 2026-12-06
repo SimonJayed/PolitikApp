@@ -1,5 +1,6 @@
 package com.politikapp.backend.politician.repository;
 
+import com.politikapp.backend.politician.dto.PoliticianDuplicateCandidate;
 import com.politikapp.backend.politician.entity.Politician;
 import jakarta.persistence.LockModeType;
 import java.util.List;
@@ -10,6 +11,14 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 public interface PoliticianRepository extends JpaRepository<Politician, UUID> {
+    @Query("""
+            select new com.politikapp.backend.politician.dto.PoliticianDuplicateCandidate(
+                p.politicianId, p.fullName, p.position, p.jurisdiction,
+                p.termStart, p.termEnd, p.profileImageUrl, p.status)
+            from Politician p
+            """)
+    List<PoliticianDuplicateCandidate> findDuplicateCandidates();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Politician p where p.politicianId = :id")
     Optional<Politician> findForAdminChange(UUID id);

@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react'
 import ActionButton from '../ActionButton'
 import BaseModal from '../BaseModal'
 import { API_BASE_URL, readApiResponse } from '../../api/client'
+import { profilePath } from '../../config/appRoutes'
 import { AFFILIATION_CLASSIFICATIONS } from '../../features/politicianAffiliation'
+import PoliticianDuplicateMatches, { PoliticianMatchDetails } from './PoliticianDuplicateMatches'
 import './PoliticianEditor.css'
 
 const PROFILE_FIELDS = [
@@ -90,19 +92,74 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState({})
   const [saveError, setSaveError] = useState('')
+  const [preview, setPreview] = useState(null)
+  const [confirmation, setConfirmation] = useState(null)
+  const [review, setReview] = useState(null)
   const pending = useRef(false)
   const formRef = useRef(null)
   const saveErrorRef = useRef(null)
   const focusTarget = useRef('')
+  const panelRef = useRef(null)
   const id = useId()
   const affiliationListId = `${id}-affiliations`
+  const identityChanged = !isEditing || ['fullName', 'position', 'jurisdiction']
+    .some(field => draft[field].trim() !== (politician[field] ?? '').trim())
+  const lookupKey = identityChanged && /[\p{L}\p{N}]/u.test(draft.fullName) ? JSON.stringify({
+    fullName: draft.fullName,
+    position: draft.position || null,
+    jurisdiction: draft.jurisdiction || null,
+    termStart: (isEditing ? politician.termStart : draft.termStart) || null,
+    termEnd: (isEditing ? politician.termEnd : draft.termEnd) || null,
+    excludeId: politician?.politicianId ?? null,
+  }) : ''
+  const previewMatches = preview?.key === lookupKey ? preview.matches : []
+  const reviewId = review?.candidate.politicianId
+
+  useEffect(() => {
+    if (!lookupKey) return undefined
+    const controller = new AbortController()
+    const delay = setTimeout(() => {
+      fetch(`${API_BASE_URL}/api/politicians/duplicate-check`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: lookupKey,
+        signal: controller.signal,
+      }).then(readApiResponse).then(matches => {
+        if (!controller.signal.aborted) setPreview({ key: lookupKey, matches })
+      }).catch(() => {
+        // The save endpoint repeats the check even if the preview request failed.
+      })
+    }, 550)
+    return () => {
+      clearTimeout(delay)
+      controller.abort()
+    }
+  }, [lookupKey, token])
+
+  useEffect(() => {
+    if (!reviewId) return undefined
+    const controller = new AbortController()
+    fetch(`${API_BASE_URL}/api/politicians/${encodeURIComponent(reviewId)}/duplicate-review`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    }).then(readApiResponse).then(profile => {
+      if (!controller.signal.aborted) setReview(current => ({ ...current, profile }))
+    }).catch(() => {
+      if (!controller.signal.aborted) setReview(current => ({ ...current, failed: true }))
+    })
+    return () => controller.abort()
+  }, [reviewId, token])
+
+  useEffect(() => {
+    if (reviewId || confirmation) panelRef.current?.focus()
+  }, [reviewId, confirmation])
 
   useEffect(() => {
     if (busy || !focusTarget.current) return
     if (focusTarget.current === 'saveError') saveErrorRef.current?.focus()
     else formRef.current?.elements.namedItem(focusTarget.current)?.focus()
     focusTarget.current = ''
-  }, [busy, errors, saveError])
+  }, [busy, errors, saveError, reviewId, confirmation])
 
   function updateField(event) {
     const { name, value } = event.target
@@ -115,7 +172,7 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
     })
   }
 
-  async function save(event) {
+  function save(event) {
     event.preventDefault()
     if (pending.current) return
     const form = event.currentTarget
@@ -129,16 +186,31 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
     const payload = Object.fromEntries(fields.map(({ name }) => [
       name, draft[name].trim() ? draft[name] : null,
     ]))
+    void submit(payload)
+  }
+
+  async function submit(payload, duplicateConfirmation) {
+    if (pending.current) return
     pending.current = true
     setBusy(true)
     let saved
     try {
       saved = await fetch(`${API_BASE_URL}/api/politicians${isEditing ? `/${politician.politicianId}` : ''}`, {
         method: isEditing ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          ...(duplicateConfirmation && { 'Duplicate-Confirmation': duplicateConfirmation }),
+        },
         body: JSON.stringify(payload),
       }).then(readApiResponse)
     } catch (failure) {
+      if (failure.status === 409 && failure.body?.code === 'POLITICIAN_DUPLICATE_REVIEW_REQUIRED') {
+        setPreview({ key: lookupKey, matches: failure.body.matches })
+        setConfirmation({ ...failure.body, payload })
+        return
+      }
+      setConfirmation(null)
       const backendErrors = backendFieldErrors(failure, fields)
       const [field] = Object.keys(backendErrors)
       if (field) {
@@ -157,8 +229,56 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
     onClose()
   }
 
-  return <BaseModal isOpen title={isEditing ? 'Edit politician' : 'Add politician'} onClose={onClose} isDismissDisabled={busy}>
-    <form className="politicianEditor" noValidate onSubmit={save} ref={formRef}>
+  function returnToEditing() {
+    focusTarget.current = 'fullName'
+    setConfirmation(null)
+    setReview(null)
+  }
+
+  function closeReview() {
+    if (!confirmation) focusTarget.current = 'fullName'
+    setReview(null)
+  }
+
+  const title = review ? 'Existing politician profile'
+    : confirmation ? 'Potential duplicate politician'
+      : isEditing ? 'Edit politician' : 'Add politician'
+
+  return <BaseModal isOpen title={title}
+    onClose={review ? closeReview : confirmation ? returnToEditing : onClose} isDismissDisabled={busy}>
+    {review ? <section className="politicianEditor politicianDuplicatePanel" ref={panelRef} tabIndex={-1} aria-label={title}>
+      <PoliticianMatchDetails profile={review.profile ?? review.candidate} />
+      {review.profile?.partyAffiliation && <p>{review.profile.partyAffiliation}</p>}
+      {review.profile?.biography && <p>{review.profile.biography}</p>}
+      {review.failed ? <p role="status">Additional profile details are unavailable.</p>
+        : !review.profile && <p role="status">Loading profile details…</p>}
+      <div className="politicianEditorActions">
+        {review.candidate.status !== 'ARCHIVED' && <a href={profilePath(reviewId)} target="_blank" rel="noopener noreferrer">
+          Open full profile in a new tab
+        </a>}
+        <button type="button" onClick={closeReview}>{confirmation ? 'Back to matches' : 'Return to editing'}</button>
+      </div>
+    </section> : confirmation ? <section className="politicianEditor politicianDuplicatePanel" ref={panelRef}
+      tabIndex={-1} aria-label={title}>
+      <p>Potential duplicate politician detected. Please review the existing profiles before {isEditing ? 'saving your changes' : 'creating a new one'}.</p>
+      <div className="politicianDuplicateDraft">
+        <p className="ty-label">Your draft</p>
+        <PoliticianMatchDetails profile={{
+          ...confirmation.payload,
+          profileImageUrl: null,
+          termStart: isEditing ? politician.termStart : confirmation.payload.termStart,
+          termEnd: isEditing ? politician.termEnd : confirmation.payload.termEnd,
+        }} />
+      </div>
+      <PoliticianDuplicateMatches matches={confirmation.matches} disabled={busy} onReview={candidate => setReview({ candidate })} />
+      <div className="politicianEditorActions">
+        <button type="button" disabled={busy} onClick={returnToEditing}>Return to editing</button>
+        <ActionButton busy={busy} busyLabel="Saving profile…" type="button"
+          onClick={() => submit(confirmation.payload, confirmation.confirmation)}>
+          {isEditing ? 'Continue saving' : 'Continue creating'}
+        </ActionButton>
+      </div>
+    </section> : <form className="politicianEditor" noValidate onSubmit={save} ref={formRef}>
       <p className="politicianEditorHelp">Fields marked with an asterisk (<span className="politicianEditorRequired">*</span>) are required.</p>
       {Object.keys(errors).length > 0 && <p className="politicianEditorError" role="alert">Review the highlighted fields.</p>}
       <fieldset aria-label="Politician profile" className="politicianEditorFields" disabled={busy}>
@@ -189,11 +309,19 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
           {AFFILIATION_CLASSIFICATIONS.map(label => <option key={label} value={label} />)}
         </datalist>
       </fieldset>
+      <div className="politicianDuplicateAnnouncement" role="status">
+        {previewMatches.length > 0 && 'Potential duplicate politician detected. Matching profiles are available for review.'}
+      </div>
+      {previewMatches.length > 0 && <section className="politicianDuplicateWarning" aria-labelledby={`${id}-duplicate-warning`}>
+        <h3 id={`${id}-duplicate-warning`}>Potential duplicate politician detected</h3>
+        <p>Review the existing profiles before {isEditing ? 'saving your changes' : 'creating a new one'}.</p>
+        <PoliticianDuplicateMatches matches={previewMatches} disabled={busy} onReview={candidate => setReview({ candidate })} />
+      </section>}
       {saveError && <p className="politicianEditorError" ref={saveErrorRef} role="alert" tabIndex={-1}>{saveError}</p>}
       <div className="politicianEditorActions">
         <button disabled={busy} type="button" onClick={onClose}>Cancel</button>
         <ActionButton busy={busy} busyLabel="Saving profile…" type="submit">Save profile</ActionButton>
       </div>
-    </form>
+    </form>}
   </BaseModal>
 }

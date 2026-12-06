@@ -1,5 +1,7 @@
 package com.politikapp.backend.common;
 
+import com.politikapp.backend.politician.service.PoliticianDuplicates;
+
 import jakarta.validation.ConstraintViolationException;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -13,6 +15,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(PoliticianDuplicates.ReviewRequired.class)
+    public ResponseEntity<PoliticianDuplicates.Warning> duplicateReviewRequired(PoliticianDuplicates.ReviewRequired error) {
+        return ResponseEntity.status(409).body(error.warning());
+    }
 
     @ExceptionHandler(HttpResponseException.class)
     public ResponseEntity<ApiErrorResponse> handleHttpResponseException(HttpResponseException exception) {

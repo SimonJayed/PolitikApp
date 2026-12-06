@@ -40,7 +40,7 @@ class CongressProfileServiceTests {
                 """.formatted(politicianId)));
         when(timelines.save(any(TimelineEntry.class))).thenAnswer(call -> call.getArgument(0));
         var service = new CongressProfileService(store, jdbc, mock(PoliticianRepository.class),
-                mock(PoliticianService.class), timelines, mock(AdminActivityLogService.class));
+                mock(PoliticianService.class), timelines, mock(AdminActivityLogService.class), mock(com.politikapp.backend.politician.service.PoliticianDuplicates.class));
 
         UUID draftId = service.draftMembership("source-person", 0, UUID.randomUUID());
 
@@ -70,7 +70,7 @@ class CongressProfileServiceTests {
                 {"payload":{"memberships":[{"subtype":"senate","congress":20}]}}
                 """));
         var service = new CongressProfileService(store, jdbc, politicians,
-                mock(PoliticianService.class), mock(TimelineEntryRepository.class), mock(AdminActivityLogService.class));
+                mock(PoliticianService.class), mock(TimelineEntryRepository.class), mock(AdminActivityLogService.class), mock(com.politikapp.backend.politician.service.PoliticianDuplicates.class));
 
         var candidates = service.matchCandidates();
 
@@ -96,7 +96,7 @@ class CongressProfileServiceTests {
                 Map.of("politicianId", politicianId.toString())));
         var service = new CongressProfileService(store, mock(JdbcTemplate.class),
                 mock(PoliticianRepository.class), mock(PoliticianService.class), timelines,
-                mock(AdminActivityLogService.class));
+                mock(AdminActivityLogService.class), mock(com.politikapp.backend.politician.service.PoliticianDuplicates.class));
 
         assertThrows(HttpResponseException.class, () -> service.publishDraft(id, "https://example.com/bill",
                 "Official record confirms the bill status.", "FILED", "Reviewed summary", UUID.randomUUID()));

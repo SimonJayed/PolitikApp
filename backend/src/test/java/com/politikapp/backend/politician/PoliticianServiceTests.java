@@ -5,6 +5,7 @@ import com.politikapp.backend.politician.dto.PoliticianResponse;
 import com.politikapp.backend.politician.entity.Politician;
 import com.politikapp.backend.politician.repository.PoliticianRepository;
 import com.politikapp.backend.politician.service.PoliticianMapper;
+import com.politikapp.backend.politician.service.PoliticianDuplicates;
 import com.politikapp.backend.politician.service.PoliticianService;
 import com.politikapp.backend.submission.entity.ProfileEditSubmission;
 import com.politikapp.backend.submission.repository.ProfileEditSubmissionRepository;
@@ -42,7 +43,8 @@ class PoliticianServiceTests {
                 politicianRepository,
                 politicianMapper,
                 submissionRepository,
-                mock(AdminActivityLogService.class)
+                mock(AdminActivityLogService.class),
+                mock(PoliticianDuplicates.class)
         );
     }
 
