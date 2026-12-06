@@ -34,13 +34,12 @@ public class AdminMutationReceipts {
         if (admin == null || !"ADMIN".equals(admin.getRole()) || !"ACTIVE".equals(admin.getAccountStatus())) {
             throw new HttpResponseException(403, "An active administrator account is required.");
         }
-        String id = actor + ":" + requestKey;
         try {
             String fingerprint = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(json.writeValueAsBytes(List.of(operation, payload))));
-            var previous = entities.find(AdminMutationReceipt.class, id);
+            var previous = entities.find(AdminMutationReceipt.class, requestKey);
             if (previous != null) {
-                if (!previous.fingerprint().equals(fingerprint)) {
+                if (!actor.equals(previous.actorId()) || !previous.fingerprint().equals(fingerprint)) {
                     throw new HttpResponseException(409, "This retry belongs to different submitted values.");
                 }
                 return json.readTree(previous.response());
@@ -48,7 +47,7 @@ public class AdminMutationReceipts {
 
             // A receipt and its business change commit together. A rejected write leaves no receipt.
             var result = write.get();
-            entities.persist(new AdminMutationReceipt(id, fingerprint, json.writeValueAsString(result)));
+            entities.persist(new AdminMutationReceipt(requestKey, actor, fingerprint, json.writeValueAsString(result)));
             return result;
         } catch (JsonProcessingException | NoSuchAlgorithmException error) {
             throw new IllegalStateException("Could not process the administrative request receipt", error);

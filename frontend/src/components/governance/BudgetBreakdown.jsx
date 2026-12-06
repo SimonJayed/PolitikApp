@@ -1,4 +1,5 @@
 import BaseModal from '../BaseModal'
+import RequestFeedback from '../RequestFeedback'
 import { publicCitationHref } from '../../api/congress'
 import { formatCompactPhp, formatExactPhp } from '../../features/formatCurrency'
 import { useBudgetBreakdown } from '../../features/useBudgetBreakdown'
@@ -40,11 +41,11 @@ function Allocation({ record }) {
 }
 
 export function BudgetBreakdownModal({ view }) {
-  const { isOpen, close, retry, data, error } = view
+  const { isOpen, close, retry, data, error, loading } = view
   return <BaseModal isOpen={isOpen} onClose={close} title="Budget Tracked breakdown" modalClassName="budgetBreakdownDialog">
     <p className="budgetBreakdownIntro">This total reflects public budget allocations recorded in PolitikApp. Actual expenditures and personal funds are separate.</p>
-    {!data && !error && <p role="status">Loading budget allocations…</p>}
-    {error && <p role="alert">{error} <button type="button" className="budgetBreakdownAction" onClick={retry}>Retry</button></p>}
+    {loading && !error && <p role="status">Loading budget allocations…</p>}
+    <RequestFeedback message={error} onRetry={retry} busy={loading} retryLabel="Retry budget breakdown" />
     {data && <>
       <div className="budgetBreakdownSummary">
         <div><span>Exact total</span><strong>{formatExactPhp(data.exactTotal)}</strong></div>

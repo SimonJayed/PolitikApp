@@ -52,6 +52,7 @@ export default function EditSubmissionForm({
   preferredCategory,
   selectionMessage,
   onRetryPoliticians,
+  retryingSubmission = false,
   editing = false,
 }) {
   const busy = state.status === 'loading'
@@ -61,7 +62,7 @@ export default function EditSubmissionForm({
   return (
     <section className="workspace submission-panel-wrapper">
       <form className="editorPanel" onSubmit={onSubmit}>
-        <fieldset className="submissionFormFields" disabled={busy}>
+        <fieldset className="submissionFormFields" disabled={busy || retryingSubmission}>
         <div style={{
           background: 'var(--accent-soft, #f0f9ff)',
           border: '1px solid var(--info-border, #bae6fd)',
@@ -95,7 +96,7 @@ export default function EditSubmissionForm({
         </label>}
         {selectionMessage && <p className="submissionSelectionMessage" role="status">
           {selectionMessage}
-          {onRetryPoliticians && <button type="button" onClick={onRetryPoliticians}>Reload politicians</button>}
+          {onRetryPoliticians && <ActionButton type="button" onClick={onRetryPoliticians}>Reload politicians</ActionButton>}
         </p>}
 
         <SourceUrlInput value={formData.sourceUrl} onChange={onChange} />
@@ -150,8 +151,9 @@ export default function EditSubmissionForm({
         <div className="formFooter submissionFormFooter">
           {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
           <ActionButton busy={busy} busyLabel={editing ? 'Saving changes…' : 'Publishing…'}
-            disabled={!editing && !selectedPolitician} type="submit">
-            {editing ? 'Save accountability record' : 'Publish verified record'}
+            disabled={!retryingSubmission && !editing && !selectedPolitician} type="submit">
+            {retryingSubmission ? (editing ? 'Retry save' : 'Retry publication')
+              : editing ? 'Save accountability record' : 'Publish verified record'}
           </ActionButton>
         </div>
 

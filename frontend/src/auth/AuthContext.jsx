@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { API_BASE_URL, readApiResponse } from '../api/client'
+import { API_BASE_URL, requestApi } from '../api/client'
 
 const AuthContext = createContext(null)
 function expiry(session) {
@@ -13,9 +13,9 @@ function storedSession() {
   catch { return null }
 }
 async function authRequest(path, payload) {
-  return fetch(`${API_BASE_URL}/auth/${path}`, {
+  return requestApi(`${API_BASE_URL}/auth/${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-  }).then(readApiResponse)
+  })
 }
 
 export function AuthProvider({ children }) {
@@ -27,30 +27,36 @@ export function AuthProvider({ children }) {
     setReady(true)
   }, [])
   const updateSession = useCallback(next => {
+    if (!next) {
+      logout()
+      return
+    }
     setSession(previous => {
-      if (!next) return null
       if (next.token && next.user) return next
       if (!previous) return null
       const user = { ...previous.user, ...next }
       return JSON.stringify(user) === JSON.stringify(previous.user) ? previous : { ...previous, user }
     })
-  }, [])
+  }, [logout])
 
   useEffect(() => {
     if (session) localStorage.setItem('politikapp_auth', JSON.stringify(session))
-    else localStorage.removeItem('politikapp_auth')
   }, [session])
 
   useEffect(() => {
     if (!session) { setReady(true); return }
     let cancelled = false
+    const alreadyExpired = expiry(session) <= Date.now()
     const delay = Math.max(0, expiry(session) - Date.now() - 120000)
     const timer = window.setTimeout(async () => {
       try {
         if (!session.refreshToken) throw new Error('Session expired.')
         const body = await authRequest('refresh', { refreshToken: session.refreshToken })
         if (!cancelled) setSession(previous => previous?.refreshToken === session.refreshToken ? { ...previous, ...body } : previous)
-      } catch { if (!cancelled) setSession(null) }
+      } catch {
+        // Keep a mounted workspace and its drafts available while an administrator signs in again.
+        if (!cancelled && alreadyExpired) setSession(null)
+      }
       finally { if (!cancelled) setReady(true) }
     }, delay)
     return () => { cancelled = true; window.clearTimeout(timer) }
@@ -80,14 +86,9 @@ export function AuthProvider({ children }) {
     async refreshAuthToken() {
       const current = session?.refreshToken
       if (!current) throw new Error('No refresh token available.')
-      try {
-        const body = await authRequest('refresh', { refreshToken: current })
-        setSession(previous => previous?.refreshToken === current ? { ...previous, ...body } : previous)
-        return body
-      } catch (error) {
-        setSession(previous => previous?.refreshToken === current ? null : previous)
-        throw error
-      }
+      const body = await authRequest('refresh', { refreshToken: current })
+      setSession(previous => previous?.refreshToken === current ? { ...previous, ...body } : previous)
+      return body
     },
     updateSession,
     logout,

@@ -2,7 +2,7 @@ import ActionButton from '../ActionButton'
 import { CircleCheckIcon } from '../icons/Lucide'
 import { LoadingSkeleton } from "../Skeletons"
 import { useEffect, useRef, useState } from 'react'
-import { API_BASE_URL, readApiResponse } from '../../api/client'
+import { API_BASE_URL, requestApi, requestErrorMessage } from '../../api/client'
 import BaseModal from '../BaseModal'
 import { REVIEW_STATUS_LABELS } from '../../features/verification/citationReviews'
 import { publicCitationHref } from '../../api/congress'
@@ -69,13 +69,13 @@ export default function AccomplishmentsSection({ politicianId, isAdmin, token, r
     setError('')
     setRecords([])
     const path = canManage ? adminPath : publicPath
-    fetch(`${API_BASE_URL}${path}`, {
+    requestApi(`${API_BASE_URL}${path}`, {
       signal: controller.signal,
       headers: canManage ? { Authorization: `Bearer ${token}` } : {},
-    }).then(readApiResponse).then(rows => {
+    }).then(rows => {
       if (!controller.signal.aborted) { setRecords(rows); setLoading(false) }
     }).catch(err => {
-      if (!controller.signal.aborted) { setError(err.message); setLoading(false) }
+      if (!controller.signal.aborted) { setError(requestErrorMessage(err)); setLoading(false) }
     })
     return () => controller.abort()
   }, [publicPath, adminPath, canManage, token, refresh])
@@ -106,17 +106,17 @@ export default function AccomplishmentsSection({ politicianId, isAdmin, token, r
         accomplishmentYear: editor.period === 'year' ? Number(editor.accomplishmentYear) : null,
       }
       if (!payload.title || !payload.description || !payload.sourceUrl) throw new Error('Title, description, and supporting source are required.')
-      const saved = await fetch(`${API_BASE_URL}${adminPath}${editor.accomplishmentId ? `/${editor.accomplishmentId}` : ''}`, {
+      const saved = await requestApi(`${API_BASE_URL}${adminPath}${editor.accomplishmentId ? `/${editor.accomplishmentId}` : ''}`, {
         method: editor.accomplishmentId ? 'PUT' : 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
-      }).then(readApiResponse)
+      })
       setRecords(current => editor.accomplishmentId
         ? current.map(entry => entry.accomplishmentId === saved.accomplishmentId ? saved : entry)
         : [saved, ...current])
       setMessage(editor.accomplishmentId ? 'Accomplishment updated.' : 'Accomplishment added.')
       setEditor(null)
-    } catch (err) { setFormError(err.message) }
+    } catch (err) { setFormError(requestErrorMessage(err)) }
     finally { submitting.current = false; setPendingAction(null) }
   }
 
@@ -126,12 +126,12 @@ export default function AccomplishmentsSection({ politicianId, isAdmin, token, r
     setPendingAction(entry.accomplishmentId)
     setMessage('')
     try {
-      await fetch(`${API_BASE_URL}${adminPath}/${entry.accomplishmentId}`, {
+      await requestApi(`${API_BASE_URL}${adminPath}/${entry.accomplishmentId}`, {
         method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
-      }).then(readApiResponse)
+      })
       setRecords(current => current.map(item => item.accomplishmentId === entry.accomplishmentId ? { ...item, visible: false } : item))
       setMessage('Accomplishment hidden from public display. Its information has been retained.')
-    } catch (err) { setMessage(err.message) }
+    } catch (err) { setMessage(requestErrorMessage(err)) }
     finally { submitting.current = false; setPendingAction(null) }
   }
 

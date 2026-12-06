@@ -242,7 +242,8 @@ export default function AuthPages({ initialMode = 'login', onBack }) {
         loading: false,
         error: Object.keys(serverFieldErrors).length > 0
           ? ''
-          : sanitizeServerMessage(error.message, isLogin ? 'Sign in failed.' : 'Registration failed.'),
+          : isLogin && error.status === 401 ? 'Check your email or username and password, then try again.'
+            : sanitizeServerMessage(error.message, isLogin ? 'Sign in failed.' : 'Registration failed.'),
       })
       return
     }

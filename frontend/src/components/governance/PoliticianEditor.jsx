@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import ActionButton from '../ActionButton'
 import BaseModal from '../BaseModal'
 import { API_BASE_URL, isUnconfirmed, requestApi, requestErrorMessage } from '../../api/client'
-import { requestAdminMutation } from '../../api/adminMutation'
+import { mutationErrorMessage, requestAdminMutation } from '../../api/adminMutation'
 import RequestFeedback from '../RequestFeedback'
 import { profilePath } from '../../config/appRoutes'
 import { AFFILIATION_CLASSIFICATIONS } from '../../features/politicianAffiliation'
@@ -213,7 +213,7 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
       }
       if (isUnconfirmed(failure)) {
         setRetrySubmission({ payload, duplicateConfirmation })
-        setSaveError(requestErrorMessage(failure))
+        setSaveError(mutationErrorMessage(failure))
         focusTarget.current = 'saveError'
         return
       }
@@ -238,7 +238,6 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
   }
 
   function returnToEditing() {
-    if (retrySubmission) return
     focusTarget.current = 'fullName'
     setConfirmation(null)
     setReview(null)
@@ -254,7 +253,7 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
       : isEditing ? 'Edit politician' : 'Add politician'
 
   return <BaseModal isOpen title={title}
-    onClose={review ? closeReview : confirmation ? returnToEditing : onClose} isDismissDisabled={busy || Boolean(confirmation && retrySubmission)}>
+    onClose={review ? closeReview : confirmation ? returnToEditing : onClose} isDismissDisabled={busy}>
     {review ? <section className="politicianEditor politicianDuplicatePanel" ref={panelRef} tabIndex={-1} aria-label={title}>
       <PoliticianMatchDetails profile={review.profile ?? review.candidate} />
       {review.profile?.partyAffiliation && <p>{review.profile.partyAffiliation}</p>}
@@ -285,7 +284,7 @@ export default function PoliticianEditor({ politician, token, onSaved, onClose }
       <PoliticianDuplicateMatches matches={confirmation.matches} disabled={busy} onReview={candidate => setReview({ candidate })} />
       <RequestFeedback message={saveError} messageRef={saveErrorRef} className="politicianEditorError" />
       <div className="politicianEditorActions">
-        <button type="button" disabled={busy || Boolean(retrySubmission)} onClick={returnToEditing}>Return to editing</button>
+        <button type="button" disabled={busy} onClick={returnToEditing}>Return to form</button>
         <ActionButton busy={busy} busyLabel="Saving profile…" type="button"
           onClick={() => submit(confirmation.payload, confirmation.confirmation)}>
           {retrySubmission ? 'Retry save' : isEditing ? 'Continue saving' : 'Continue creating'}

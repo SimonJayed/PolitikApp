@@ -1,6 +1,6 @@
 import { profileSections } from '../../config/appRoutes'
 import { safeNewsUrl } from '../../features/news/newsPresentation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CircleCheckIcon, FileTextIcon, FolderIcon, LayoutDashboardIcon, ScrollTextIcon, SearchIcon, ShieldCheckIcon } from '../../components/icons/Lucide'
 import { formatJurisdiction, formatPosition } from '../../components/governance/positionConfig'
 import { KpiGrid, PaginationMini, ProfileSkeleton, StatusLine } from '../pageHelpers'
@@ -23,7 +23,8 @@ import { useCongressMemberships } from '../../features/congress/useCongressMembe
 import BaseModal from '../../components/BaseModal'
 import ActionButton from '../../components/ActionButton'
 import ProfileHeader from '../../components/ProfileHeader'
-import { API_BASE_URL, readApiResponse } from '../../api/client'
+import { API_BASE_URL, isUnconfirmed, requestApi, requestErrorMessage } from '../../api/client'
+import { requestAdminMutation } from '../../api/adminMutation'
 import { congressRequest } from '../../api/congress'
 import './Profile.css'
 
@@ -140,6 +141,7 @@ export default function PoliticianProfilePage({
   const [editing, setEditing] = useState(false)
   const [record, setRecord] = useState(null)
   const [recordState, setRecordState] = useState({ status: 'idle', message: '' })
+  const recordPending = useRef(false)
   const [congressDrafts, setCongressDrafts] = useState([])
   const [draftReview, setDraftReview] = useState(null)
   const isAdmin = dbUser?.role === 'ADMIN'
@@ -172,6 +174,8 @@ export default function PoliticianProfilePage({
 
   async function saveRecord(event) {
     event.preventDefault()
+    if (recordPending.current) return
+    recordPending.current = true
     setRecordState({ status: 'loading', action: 'save' })
     try {
       if (record.actionDetails?.openCongressId) {
@@ -189,25 +193,33 @@ export default function PoliticianProfilePage({
           key,
           ['flaggedAmount', 'allocationAmount', 'completionPercentage'].includes(key) ? Number(value) : value,
         ]))
-        await fetch(`${API_BASE_URL}/api/admin/curation/metrics/${record.timelineId}`, {
+        await requestAdminMutation(`${API_BASE_URL}/api/admin/curation/metrics/${record.timelineId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ ...record, actionDetails: details, primarySourceUrl: record.sourceUrl }),
-        }).then(readApiResponse)
+        })
       }
       setRecord(null)
       setRecordState({ status: 'success', message: 'Record updated.' })
       onReload(politicianId)
-      await loadCongressDrafts()
-    } catch (error) { setRecordState({ status: 'error', message: error.message }) }
+      void loadCongressDrafts().catch(() => {})
+    } catch (error) {
+      setRecordState({ status: 'error', message: requestErrorMessage(error, 'The record could not be saved.') })
+    } finally {
+      recordPending.current = false
+    }
   }
 
   async function publishCongressDraft() {
-    if (!draftReview || !window.confirm('Publish this verified legislative record to the public politician profile?')) return
+    if (recordPending.current || !draftReview) return
+    const retrying = recordState.retry === 'publish'
+    if (!retrying && !window.confirm('Publish this verified legislative record to the public politician profile?')) return
+    recordPending.current = true
     setRecordState({ status: 'loading', action: 'publish' })
     try {
       await congressRequest(`/drafts/${draftReview.timelineId}/publish`, token, {
         method: 'POST',
+        receipt: true,
         body: JSON.stringify({
           sourceUrl: draftReview.sourceUrl,
           verificationNotes: draftReview.verificationNotes,
@@ -215,33 +227,48 @@ export default function PoliticianProfilePage({
           summary: draftReview.summary,
         }),
       })
+      setCongressDrafts(current => current.filter(item => item.timelineId !== draftReview.timelineId))
       setDraftReview(null)
-      await loadCongressDrafts()
-      await onReload(politicianId)
       setRecordState({ status: 'success', message: 'Accountability record published.' })
-    } catch (error) { setRecordState({ status: 'error', message: error.message }) }
+      onReload(politicianId)
+      void loadCongressDrafts().catch(() => {})
+    } catch (error) {
+      const retry = isUnconfirmed(error) || (retrying && [401, 403, 429].includes(error.status))
+      setRecordState({ status: 'error', retry: retry ? 'publish' : null,
+        message: requestErrorMessage(error, 'The accountability record could not be published.') })
+    } finally {
+      recordPending.current = false
+    }
   }
 
   async function hideRecord(entry) {
-    if (!window.confirm('Remove this record from the public profile? Its history will be preserved.')) return
+    if (recordPending.current || !window.confirm('Remove this record from the public profile? Its history will be preserved.')) return
+    recordPending.current = true
     setRecordState({ status: 'loading', action: entry.timelineId })
     try {
-      const response = await fetch(`${API_BASE_URL}/api/admin/curation/metrics/${entry.timelineId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
-      if (!response.ok) await readApiResponse(response)
+      await requestApi(`${API_BASE_URL}/api/admin/curation/metrics/${entry.timelineId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
       setRecordState({ status: 'success', message: 'Record removed from public view.' })
       onReload(politicianId)
-    } catch (error) { setRecordState({ status: 'error', message: error.message }) }
+    } catch (error) {
+      setRecordState({ status: 'error', message: requestErrorMessage(error, 'The record could not be removed.') })
+    } finally {
+      recordPending.current = false
+    }
   }
 
   async function archiveProfile() {
-    if (!window.confirm('Archive this politician profile? Existing records will be preserved.')) return
+    if (recordPending.current || !window.confirm('Archive this politician profile? Existing records will be preserved.')) return
+    recordPending.current = true
     setRecordState({ status: 'loading', action: 'archive' })
     try {
-      const response = await fetch(`${API_BASE_URL}/api/politicians/${politicianId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
-      if (!response.ok) await readApiResponse(response)
+      await requestApi(`${API_BASE_URL}/api/politicians/${politicianId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
       onPoliticianUpdate(politicianId, { status: 'ARCHIVED' })
       setArchived(true)
-    } catch (error) { setRecordState({ status: 'error', message: error.message }) }
+    } catch (error) {
+      setRecordState({ status: 'error', message: requestErrorMessage(error, 'The profile could not be archived.') })
+    } finally {
+      recordPending.current = false
+    }
   }
 
   function goToSection(event, value) {
@@ -503,16 +530,16 @@ export default function PoliticianProfilePage({
                     <div className="prReview">
                       <h3>Verify the original Congress record and status</h3>
                       <label>Public summary
-                        <textarea value={draftReview.summary} onChange={(event) => setDraftReview((current) => ({ ...current, summary: event.target.value }))} />
+                        <textarea disabled={isLoading || recordState.retry === 'publish'} value={draftReview.summary} onChange={(event) => setDraftReview((current) => ({ ...current, summary: event.target.value }))} />
                       </label>
                       <label>Official source URL
-                        <input type="url" value={draftReview.sourceUrl} onChange={(event) => setDraftReview((current) => ({ ...current, sourceUrl: event.target.value }))} />
+                        <input disabled={isLoading || recordState.retry === 'publish'} type="url" value={draftReview.sourceUrl} onChange={(event) => setDraftReview((current) => ({ ...current, sourceUrl: event.target.value }))} />
                       </label>
                       <label>Verified status
-                        <input value={draftReview.verifiedStatus} onChange={(event) => setDraftReview((current) => ({ ...current, verifiedStatus: event.target.value }))} placeholder="Filed, referred, enacted, or unknown" />
+                        <input disabled={isLoading || recordState.retry === 'publish'} value={draftReview.verifiedStatus} onChange={(event) => setDraftReview((current) => ({ ...current, verifiedStatus: event.target.value }))} placeholder="Filed, referred, enacted, or unknown" />
                       </label>
                       <label>Evidence and review notes
-                        <textarea value={draftReview.verificationNotes} onChange={(event) => setDraftReview((current) => ({ ...current, verificationNotes: event.target.value }))} />
+                        <textarea disabled={isLoading || recordState.retry === 'publish'} value={draftReview.verificationNotes} onChange={(event) => setDraftReview((current) => ({ ...current, verificationNotes: event.target.value }))} />
                       </label>
                       <div className="prReviewActions">
                         <ActionButton
@@ -523,9 +550,9 @@ export default function PoliticianProfilePage({
                           disabled={isLoading || !draftReview.summary.trim() || !draftReview.sourceUrl || !draftReview.verifiedStatus || draftReview.verificationNotes.trim().length < 20}
                           onClick={publishCongressDraft}
                         >
-                          Publish accountability record
+                          {recordState.retry === 'publish' ? 'Retry publication' : 'Publish accountability record'}
                         </ActionButton>
-                        <button className="prBtn prBtnOutline" type="button" onClick={() => setDraftReview(null)}>Cancel</button>
+                        <button className="prBtn prBtnOutline" type="button" disabled={isLoading} onClick={() => { setDraftReview(null); setRecordState({ status: 'idle', message: '' }) }}>Cancel</button>
                       </div>
                     </div>
                   )}

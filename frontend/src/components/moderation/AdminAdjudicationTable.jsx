@@ -1,10 +1,11 @@
 import ActionButton from '../ActionButton'
 import BaseModal from '../BaseModal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { AlertTriangleIcon, CircleCheckIcon, CircleXIcon, FileTextIcon, FolderIcon, RefreshCwIcon, ScaleIcon, SearchIcon } from '../icons/Lucide'
 import { PageSkeleton } from '../../pages/pageHelpers'
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://localhost:8080' : '')).replace(/\/$/, '')
+import { API_BASE_URL, isUnconfirmed, requestApi, requestErrorMessage } from '../../api/client'
+import { mutationErrorMessage, requestAdminMutation } from '../../api/adminMutation'
 
 export default function AdminAdjudicationTable({ token, user, onAdjudicationComplete }) {
   const [queue, setQueue] = useState([])
@@ -36,6 +37,9 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
   const [isCurating, setIsCurating] = useState(false)
   const [curateError, setCurateError] = useState(null)
   const [curateSuccess, setCurateSuccess] = useState(false)
+  const [curateRetry, setCurateRetry] = useState(false)
+  const curatePending = useRef(false)
+  const adjudicationPending = useRef(false)
 
   const headers = {
     'Content-Type': 'application/json',
@@ -51,15 +55,10 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch(`${API_BASE_URL}/api/admin/adjudication/queue`, { headers })
-      if (!res.ok) {
-        throw new Error(`Failed to fetch adjudication queue (Status ${res.status})`)
-      }
-      const data = await res.json()
+      const data = await requestApi(`${API_BASE_URL}/api/admin/adjudication/queue`, { headers })
       setQueue(Array.isArray(data) ? data : [])
     } catch (err) {
-      console.error(err)
-      setError(err.message || 'Error fetching queue')
+      setError(requestErrorMessage(err, 'The review queue could not be loaded.'))
     } finally {
       setLoading(false)
     }
@@ -67,20 +66,17 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
 
   async function fetchPoliticians() {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/politicians`)
-      if (res.ok) {
-        const data = await res.json()
-        setPoliticians(Array.isArray(data) ? data : [])
-      }
+      const data = await requestApi(`${API_BASE_URL}/api/politicians`)
+      setPoliticians(Array.isArray(data) ? data : [])
     } catch (err) {
-      console.error('Failed to fetch politicians for curate modal', err)
+      setCurateError(requestErrorMessage(err, 'The politician list could not be loaded.'))
     }
   }
 
   // Handle Adjudication Transition Submit
   async function handleAdjudicationSubmit(e) {
     e.preventDefault()
-    if (!adjudicationTarget) return
+    if (!adjudicationTarget || adjudicationPending.current) return
     setAdjudicationError(null)
 
     if (resolutionNotes.trim().length < 10) {
@@ -88,9 +84,10 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
       return
     }
 
+    adjudicationPending.current = true
     setIsSubmittingAdjudication(true)
     try {
-      const res = await fetch(
+      await requestApi(
         `${API_BASE_URL}/api/admin/adjudication/${adjudicationTarget.queueId}/transition`,
         {
           method: 'POST',
@@ -102,11 +99,6 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
         }
       )
 
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}))
-        throw new Error(errJson.message || `Adjudication transition failed (HTTP ${res.status})`)
-      }
-
       setAdjudicationTarget(null)
       setResolutionNotes('')
       await fetchQueue()
@@ -114,8 +106,9 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
         onAdjudicationComplete()
       }
     } catch (err) {
-      setAdjudicationError(err.message || 'Adjudication failed')
+      setAdjudicationError(requestErrorMessage(err, 'The ruling could not be saved.'))
     } finally {
+      adjudicationPending.current = false
       setIsSubmittingAdjudication(false)
     }
   }
@@ -123,6 +116,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
   // Handle Direct Metric Curation Submit
   async function handleCurateSubmit(e) {
     e.preventDefault()
+    if (curatePending.current) return
     setCurateError(null)
 
     if (!curateForm.politicianId) {
@@ -135,6 +129,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
       return
     }
 
+    curatePending.current = true
     setIsCurating(true)
     try {
       const actionDetails = {}
@@ -142,7 +137,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
         actionDetails[curateForm.detailKey] = curateForm.detailVal
       }
 
-      const res = await fetch(`${API_BASE_URL}/api/admin/curation/metrics`, {
+      await requestAdminMutation(`${API_BASE_URL}/api/admin/curation/metrics`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -156,16 +151,9 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
         }),
       })
 
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}))
-        throw new Error(errJson.message || `Failed to add metric (HTTP ${res.status})`)
-      }
-
       setCurateSuccess(true)
-      setTimeout(() => {
-        setCurateSuccess(false)
-        setIsCurateModalOpen(false)
-        setCurateForm({
+      setCurateRetry(false)
+      setCurateForm({
           politicianId: '',
           categoryTag: 'Legislation',
           actionIdentifier: 'SPONSORED_LEGISLATION',
@@ -174,15 +162,15 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
           verificationNotes: '',
           detailKey: 'legislationTitle',
           detailVal: '',
-        })
-        fetchQueue()
-        if (onAdjudicationComplete) {
-          onAdjudicationComplete()
-        }
-      }, 1600)
+      })
+      void fetchQueue()
+      onAdjudicationComplete?.()
     } catch (err) {
-      setCurateError(err.message || 'Error publishing metric')
+      if (isUnconfirmed(err)) setCurateRetry(true)
+      else if (![401, 403, 429].includes(err.status)) setCurateRetry(false)
+      setCurateError(mutationErrorMessage(err, 'The metric could not be published.'))
     } finally {
+      curatePending.current = false
       setIsCurating(false)
     }
   }
@@ -260,7 +248,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
 
         <div style={{ display: 'flex', gap: '10px' }}>
           <button
-            onClick={() => setIsCurateModalOpen(true)}
+            onClick={() => { setCurateSuccess(false); setIsCurateModalOpen(true); if (!politicians.length) void fetchPoliticians() }}
             style={{
               padding: '9px 16px',
               borderRadius: '8px',
@@ -818,6 +806,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                   </label>
                   <select
                     required
+                    disabled={isCurating || curateRetry}
                     value={curateForm.politicianId}
                     onChange={(e) => setCurateForm({ ...curateForm, politicianId: e.target.value })}
                     style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
@@ -837,6 +826,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                       Category Tag
                     </label>
                     <select
+                      disabled={isCurating || curateRetry}
                       value={curateForm.categoryTag}
                       onChange={(e) => setCurateForm({ ...curateForm, categoryTag: e.target.value })}
                       style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
@@ -853,6 +843,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                       Action Identifier
                     </label>
                     <select
+                      disabled={isCurating || curateRetry}
                       value={curateForm.actionIdentifier}
                       onChange={(e) => {
                         const val = e.target.value
@@ -886,6 +877,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                         ? 'e.g. Pasig Flood Control Hub'
                         : 'e.g. 50000000'
                     }
+                    disabled={isCurating || curateRetry}
                     value={curateForm.detailVal}
                     onChange={(e) => setCurateForm({ ...curateForm, detailVal: e.target.value })}
                     style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
@@ -900,6 +892,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                     type="url"
                     required
                     placeholder="https://senate.gov.ph/... or https://coa.gov.ph/..."
+                    disabled={isCurating || curateRetry}
                     value={curateForm.primarySourceUrl}
                     onChange={(e) => setCurateForm({ ...curateForm, primarySourceUrl: e.target.value })}
                     style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
@@ -914,6 +907,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                     rows={3}
                     required
                     placeholder="Summary of the legislation, project, or audit finding..."
+                    disabled={isCurating || curateRetry}
                     value={curateForm.impactSummary}
                     onChange={(e) => setCurateForm({ ...curateForm, impactSummary: e.target.value })}
                     style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontFamily: 'inherit', boxSizing: 'border-box' }}
@@ -927,6 +921,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                   <input
                     type="text"
                     placeholder="e.g. Cross-referenced with Commission on Audit 2024 Executive Summary"
+                    disabled={isCurating || curateRetry}
                     value={curateForm.verificationNotes}
                     onChange={(e) => setCurateForm({ ...curateForm, verificationNotes: e.target.value })}
                     style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
@@ -934,7 +929,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                 </div>
 
                 {curateError && (
-                  <div style={{ padding: '8px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#b91c1c', fontSize: '12px' }}>
+                  <div role="alert" style={{ padding: '8px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#b91c1c', fontSize: '12px' }}>
                     {curateError}
                   </div>
                 )}
@@ -953,7 +948,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                     disabled={isCurating}
                     style={{ padding: '8px 18px', borderRadius: '6px', border: 'none', background: '#0284c7', color: '#ffffff', fontSize: '13px', fontWeight: '600', cursor: isCurating ? 'not-allowed' : 'pointer' }}
                   >
-                    Directly Publish Metric
+                    {curateRetry ? 'Retry publication' : 'Directly Publish Metric'}
                   </ActionButton>
                 </div>
               </form>

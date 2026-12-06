@@ -1,7 +1,7 @@
 import ActionButton from '../../components/ActionButton'
 import { useEffect, useMemo, useState } from 'react'
 import { aiActionNotice, canProcessAi, canRejectArticle, planBulkNewsAction, runConcurrentNewsActions } from '../../features/news/newsWorkflow'
-import { API_BASE_URL, readApiResponse } from '../../api/client'
+import { API_BASE_URL, requestApi, requestErrorMessage } from '../../api/client'
 import {
   CircleXIcon,
   ExternalLinkIcon,
@@ -85,7 +85,7 @@ export default function AdminNews({ token, user, politicians = [] }) {
     let cancelled = false
     const timer = window.setInterval(async () => {
       try {
-        const job = await fetch(`${API_BASE_URL}/api/admin/news/fetch-status`, { headers: { Authorization: `Bearer ${token}` } }).then(readApiResponse)
+        const job = await requestApi(`${API_BASE_URL}/api/admin/news/fetch-status`, { headers: { Authorization: `Bearer ${token}` } })
         if (cancelled || job.state === 'RUNNING') return
         setRetrieving(false)
         if (job.state === 'COMPLETED') {
@@ -93,8 +93,8 @@ export default function AdminNews({ token, user, politicians = [] }) {
           setActionState({ status: 'success', message: `Retrieved ${job.result.retrieved} complete and ${job.result.incomplete} incomplete articles; ${job.result.irrelevant || 0} outside PolitikApp's news focus, ${job.result.duplicates} duplicates, ${job.result.blocked} access-denied requests, ${job.result.notRetried} not retried, ${job.result.failed} failed.` })
           loadDashboard()
           setSourceRefresh(value => value + 1)
-        } else setActionState({ status: 'error', message: job.message || 'Retrieval ended before completion. Check the queue before retrying.' })
-      } catch (error) { if (!cancelled) { setRetrieving(false); setActionState({ status: 'error', message: error.message }) } }
+        } else setActionState({ status: 'error', message: 'Retrieval ended before completion. Check the queue before retrying.' })
+      } catch (error) { if (!cancelled) { setRetrieving(false); setActionState({ status: 'error', message: requestErrorMessage(error) }) } }
     }, 2000)
     return () => { cancelled = true; window.clearInterval(timer) }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -102,12 +102,12 @@ export default function AdminNews({ token, user, politicians = [] }) {
 
   useEffect(() => {
     if (!isAdmin || !token) return
-    fetch(`${API_BASE_URL}/api/admin/news/sources`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(readApiResponse).then(rows => {
+    requestApi(`${API_BASE_URL}/api/admin/news/sources`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(rows => {
         const active = rows.filter(source => source.active)
         setManualSources(active)
         setManualSourceId(current => active.some(source => source.id === current) ? current : active[0]?.id || '')
-      }).catch(error => setActionState({ status: 'error', message: error.message }))
+      }).catch(error => setActionState({ status: 'error', message: requestErrorMessage(error) }))
   }, [isAdmin, token, sourceRefresh])
 
   useEffect(() => {
@@ -139,12 +139,12 @@ export default function AdminNews({ token, user, politicians = [] }) {
     setState({ status: 'loading', message: 'Loading admin dashboard...' })
     try {
       const [summaryData, queueData] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/admin/news/summary`, {
+        requestApi(`${API_BASE_URL}/api/admin/news/summary`, {
           headers: { Authorization: `Bearer ${token}` },
-        }).then(readApiResponse),
-        fetch(`${API_BASE_URL}/api/admin/news?status=${encodeURIComponent(status)}&size=20&page=${page}`, {
+        }),
+        requestApi(`${API_BASE_URL}/api/admin/news?status=${encodeURIComponent(status)}&size=20&page=${page}`, {
           headers: { Authorization: `Bearer ${token}` },
-        }).then(readApiResponse),
+        }),
       ])
       const nextItems = Array.isArray(queueData.content) ? queueData.content : []
       setSummary(summaryData)
@@ -156,8 +156,7 @@ export default function AdminNews({ token, user, politicians = [] }) {
       setSelectedIds((current) => current.filter((id) => nextItems.some((item) => item.id === id)))
       setState({ status: 'success', message: '' })
     } catch (error) {
-      setItems([])
-      setState({ status: 'error', message: error.message })
+      setState({ status: 'error', message: requestErrorMessage(error) })
     }
   }
 
@@ -166,13 +165,13 @@ export default function AdminNews({ token, user, politicians = [] }) {
     setFetchResult(null)
     setActionState({ status: 'loading', operation: 'fetch', message: 'Fetching latest government articles...' })
     try {
-      await fetch(`${API_BASE_URL}/api/admin/news/fetch`, {
+      await requestApi(`${API_BASE_URL}/api/admin/news/fetch`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
-      }).then(readApiResponse)
+      })
       setRetrieving(true)
     } catch (error) {
-      setActionState({ status: 'error', message: error.message })
+      setActionState({ status: 'error', message: requestErrorMessage(error) })
     }
   }
 
@@ -182,34 +181,34 @@ export default function AdminNews({ token, user, politicians = [] }) {
     setManualResult(null)
     setActionState({ status: 'loading', operation: 'submit-url', message: 'Checking the official article URL...' })
     try {
-      const result = await fetch(`${API_BASE_URL}/api/admin/news/submit-url`, {
+      const result = await requestApi(`${API_BASE_URL}/api/admin/news/submit-url`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ sourceId: manualSourceId, url: manualUrl.trim(), title: manualTitle.trim() || null,
           publishedAt: manualDate ? new Date(`${manualDate}T00:00:00+08:00`).toISOString() : null }),
-      }).then(readApiResponse)
+      })
       setManualResult(result)
       await loadDashboard()
       setActionState({ status: result.failed ? 'error' : 'success', message: result.retrieved
         ? 'Complete article added to Pending Review.' : result.incomplete
           ? 'Metadata-only article added to Pending Review; full text is unavailable.' : result.duplicates
             ? 'This article is already in the review database.' : 'No article was added. See retrieval details below.' })
-    } catch (error) { setActionState({ status: 'error', message: error.message }) }
+    } catch (error) { setActionState({ status: 'error', message: requestErrorMessage(error) }) }
   }
 
   async function saveEdits() {
     if (!selected || busy) return
     setActionState({ status: 'loading', operation: 'save', message: 'Saving review edits...' })
     try {
-      const updated = await fetch(`${API_BASE_URL}/api/admin/news/${selected.id}`, {
+      const updated = await requestApi(`${API_BASE_URL}/api/admin/news/${selected.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ ...draft, keyPoints: (draft.keyPointsText || '').split('\n').map(point => point.trim()).filter(Boolean) }),
-      }).then(readApiResponse)
+      })
       setSelected(updated)
       await loadDashboard()
       setActionState({ status: 'success', message: 'Review edits saved.' })
     } catch (error) {
-      setActionState({ status: 'error', message: error.message })
+      setActionState({ status: 'error', message: requestErrorMessage(error) })
     }
   }
 
@@ -217,16 +216,16 @@ export default function AdminNews({ token, user, politicians = [] }) {
     if (!selected || busy) return
     setActionState({ status: 'loading', operation: path, message: options.loading || 'Updating article...' })
     try {
-      const updated = await fetch(`${API_BASE_URL}/api/admin/news/${selected.id}/${path}`, {
+      const updated = await requestApi(`${API_BASE_URL}/api/admin/news/${selected.id}/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: options.body ? JSON.stringify(options.body) : undefined,
-      }).then(readApiResponse)
+      })
       setSelected(updated)
       await loadDashboard()
       setActionState(options.resolveNotice ? options.resolveNotice(updated) : { status: 'success', message: options.success || 'Article updated.' })
     } catch (error) {
-      setActionState({ status: 'error', message: error.message })
+      setActionState({ status: 'error', message: requestErrorMessage(error) })
     }
   }
 
@@ -240,13 +239,13 @@ export default function AdminNews({ token, user, politicians = [] }) {
     const failures = []
     let completed = 0
     await runConcurrentNewsActions(eligible, item =>
-        fetch(`${API_BASE_URL}/api/admin/news/${item.id}/${path}`, {
+        requestApi(`${API_BASE_URL}/api/admin/news/${item.id}/${path}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: token ? `Bearer ${token}` : '' },
           body: path === 'reject' ? JSON.stringify({ reason: 'Rejected by admin.' }) : undefined,
-        }).then(readApiResponse), ({ item, value, error, processed }) => {
+        }), ({ item, value, error, processed }) => {
       if (error) {
-        failures.push(`${truncate(item.originalTitle || item.headline, 60)}: ${error.message}`)
+        failures.push(`${truncate(item.originalTitle || item.headline, 60)}: ${requestErrorMessage(error)}`)
       } else {
         if (item.id === selectedId) setSelected(value)
         completed += 1

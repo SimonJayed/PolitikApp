@@ -107,9 +107,15 @@ class PoliticianDuplicatesTests {
                         .contentType("application/json").content(payload)).andExpect(status().isConflict()).andReturn());
         String confirmation = warning.path("confirmation").asText();
         assertNotEquals(oldConfirmation, confirmation);
-        mvc.perform(post(PATH).header("Authorization", auth).header("Duplicate-Confirmation", confirmation)
+        UUID requestKey = UUID.randomUUID();
+        var confirmed = body(mvc.perform(post(PATH).header("Authorization", auth)
+                        .header("Idempotency-Key", requestKey).header("Duplicate-Confirmation", confirmation)
                         .contentType("application/json").content(payload))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated()).andReturn());
+        mvc.perform(post(PATH).header("Authorization", auth).header("Idempotency-Key", requestKey)
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.politicianId").value(confirmed.path("politicianId").asText()));
         mvc.perform(post(PATH).header("Authorization", auth).header("Duplicate-Confirmation", confirmation)
                         .contentType("application/json").content(payload))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.matches.length()").value(2));

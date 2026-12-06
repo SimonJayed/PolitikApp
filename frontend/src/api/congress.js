@@ -1,4 +1,5 @@
-import { API_BASE_URL, readApiResponse } from './client'
+import { API_BASE_URL, requestApi } from './client'
+import { requestAdminMutation } from './adminMutation'
 
 // Share first-page data between visible cards and the profile; expire reviewed snapshots.
 const publicPages = new Map()
@@ -11,8 +12,8 @@ export function publicCongressRecords(politicianId, offset = 0, limit = 5, refre
   if (congress && congress !== 'ALL') params.set('congress', congress)
   if (checkSources) params.set('checkSources', 'true')
   if (search) params.set('search', search)
-  entry.promise = fetch(`${API_BASE_URL}/api/politicians/${encodeURIComponent(politicianId)}/congress-records?${params}`)
-    .then(readApiResponse).catch(error => {
+  entry.promise = requestApi(`${API_BASE_URL}/api/politicians/${encodeURIComponent(politicianId)}/congress-records?${params}`)
+    .catch(error => {
       if (publicPages.get(key) === entry) publicPages.delete(key)
       throw error
     })
@@ -21,11 +22,12 @@ export function publicCongressRecords(politicianId, offset = 0, limit = 5, refre
   return entry.promise
 }
 
-export function congressRequest(path, token, options = {}) {
-  return fetch(`${API_BASE_URL}/api/admin/open-congress${path}`, {
+export function congressRequest(path, token, { receipt = false, ...options } = {}) {
+  const request = receipt ? requestAdminMutation : requestApi
+  return request(`${API_BASE_URL}/api/admin/open-congress${path}`, {
     ...options,
     headers: { Authorization: `Bearer ${token}`, ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
-  }).then(readApiResponse)
+  })
 }
 
 export function congressRecordsPath(previewId) {

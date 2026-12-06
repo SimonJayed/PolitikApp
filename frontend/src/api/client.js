@@ -67,14 +67,21 @@ export async function readApiResponse(response) {
 }
 
 export async function requestApi(url, { signal, timeout = 15_000, ...options } = {}) {
-  const deadline = AbortSignal.timeout(timeout)
-  const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline
+  const controller = new AbortController()
+  const cancel = () => controller.abort(signal.reason)
+  if (signal?.aborted) cancel()
+  else signal?.addEventListener('abort', cancel, { once: true })
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeout)
   try {
-    const response = await fetch(url, { ...options, signal: requestSignal })
+    const response = await fetch(url, { ...options, signal: controller.signal })
     return await readApiResponse(response)
   } catch (error) {
     if (signal?.aborted) throw signal.reason
-    const failure = deadline.aborted ? new RequestError('timeout')
+    const failure = timedOut ? new RequestError('timeout')
       : error instanceof RequestError ? error
         : new RequestError(error instanceof TypeError ? 'network' : 'response')
     if (isUnconfirmed(failure)) {
@@ -84,5 +91,8 @@ export async function requestApi(url, { signal, timeout = 15_000, ...options } =
       })
     }
     throw failure
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
   }
 }

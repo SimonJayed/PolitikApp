@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { API_BASE_URL, readApiResponse } from '../../api/client'
+import { API_BASE_URL, requestApi, requestErrorMessage } from '../../api/client'
 import BaseModal from '../../components/BaseModal'
 import { FileTextIcon, ScrollTextIcon, UsersIcon } from '../../components/icons/Lucide'
 import { PaginationMini } from '../pageHelpers'
@@ -27,15 +27,15 @@ function useActivityRequest(path, token) {
   useEffect(() => {
     if (!path) return
     const controller = new AbortController()
-    fetch(API_BASE_URL + path, {
+    requestApi(API_BASE_URL + path, {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal,
       cache: 'no-store',
-    }).then(readApiResponse).then(data => {
+    }).then(data => {
       if (!controller.signal.aborted) setResult({ path, token, retryCount, data })
     }).catch(error => {
       if (!controller.signal.aborted) setResult(previous => ({
-        path, token, retryCount, error: error.message,
+        path, token, retryCount, error: requestErrorMessage(error),
         lastData: previous?.token === token ? previous.data ?? previous.lastData : undefined,
       }))
     })

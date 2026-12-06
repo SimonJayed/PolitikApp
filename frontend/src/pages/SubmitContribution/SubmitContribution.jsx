@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { API_BASE_URL, readApiResponse } from '../../api/client'
+import { API_BASE_URL, isUnconfirmed } from '../../api/client'
+import { mutationErrorMessage, requestAdminMutation } from '../../api/adminMutation'
 import ConfirmActionModal from '../../components/ConfirmActionModal'
 import EditSubmissionForm from '../../components/governance/EditSubmissionForm'
 import { getActionsForPosition } from '../../components/governance/positionConfig'
@@ -23,21 +24,12 @@ const defaultCategory = {
 }
 const numericDetails = new Set(['flaggedAmount', 'allocationAmount', 'completionPercentage'])
 
-function publishError(error) {
-  if ([400, 409, 422].includes(error.status)) return error.message
-  if (error.status === 401) return 'PolitikApp could not verify your session. Copy your draft before signing in again.'
-  if (error.status === 403) return 'An administrator account is required to publish accountability records.'
-  if (error.status === 404) return 'This politician is no longer available. Reload the politician list and review your selection.'
-  if (error.status === 429) return 'Too many requests. Wait a moment before trying again.'
-  if (error instanceof TypeError) return 'The connection was interrupted. Check the politician’s accountability records before trying again.'
-  return 'PolitikApp could not confirm publication. Check the politician’s accountability records before trying again.'
-}
-
 export default function SubmitContribution({
   politicianId, politiciansState, onSelectPolitician, onExit, registerNavigationGuard, onPublished, token,
 }) {
   const [draft, setDraft] = useState(emptyDraft)
   const [state, setState] = useState(initialState)
+  const [retry, setRetry] = useState(null)
   const [exitAction, setExitAction] = useState(null)
   const inFlight = useRef(false)
   const mayLeave = useRef(false)
@@ -100,16 +92,16 @@ export default function SubmitContribution({
   async function publish(event) {
     event.preventDefault()
     if (inFlight.current) return
-    if (!selectedPolitician || !actionIdentifier || !categoryTag) {
+    if (!retry && (!selectedPolitician || !actionIdentifier || !categoryTag)) {
       setState({ status: 'error', message: 'Select an available politician before publishing.' })
       return
     }
-    if (!isSourceUrl(draft.sourceUrl) || !draft.impactSummary.trim()) {
+    if (!retry && (!isSourceUrl(draft.sourceUrl) || !draft.impactSummary.trim())) {
       setState({ status: 'error', message: 'Enter a valid primary source URL and an impact summary before publishing.' })
       return
     }
 
-    const payload = {
+    const payload = retry?.payload ?? {
       politicianId: selectedPolitician.politicianId,
       primarySourceUrl: draft.sourceUrl.trim(),
       categoryTag,
@@ -120,22 +112,26 @@ export default function SubmitContribution({
       impactSummary: draft.impactSummary.trim(),
       verificationNotes: draft.verificationNotes,
     }
+    const politicianName = retry?.politicianName ?? selectedPolitician.fullName
     inFlight.current = true
     setState({ status: 'loading', message: 'Publishing verified record…' })
     try {
-      await fetch(`${API_BASE_URL}/api/admin/curation/metrics`, {
+      await requestAdminMutation(`${API_BASE_URL}/api/admin/curation/metrics`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload),
-      }).then(readApiResponse)
+      })
     } catch (error) {
-      setState({ status: 'error', message: publishError(error) })
+      if (isUnconfirmed(error)) setRetry({ payload, politicianName })
+      else if (![401, 403, 429].includes(error.status)) setRetry(null)
+      setState({ status: 'error', message: mutationErrorMessage(error, 'PolitikApp could not publish this record. Please try again.') })
       return
     } finally {
       inFlight.current = false
     }
     setDraft(emptyDraft)
-    setState({ status: 'success', message: `Verified record published for ${selectedPolitician.fullName}.` })
+    setRetry(null)
+    setState({ status: 'success', message: `Verified record published for ${politicianName}.` })
     onPublished()
   }
 
@@ -156,6 +152,7 @@ export default function SubmitContribution({
           : politicianId && !selectedPolitician ? 'This politician is unavailable. Choose another politician.'
             : !politicians.length ? 'There are no available politicians.' : ''}
       onRetryPoliticians={listUnavailable ? onPublished : undefined}
+      retryingSubmission={Boolean(retry)}
       state={state}
     />
     <ConfirmActionModal isOpen={Boolean(exitAction)} title="Discard this draft?"

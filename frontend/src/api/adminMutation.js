@@ -1,6 +1,11 @@
-import { requestApi } from './client'
+import { isUnconfirmed, requestApi, requestErrorMessage } from './client'
 
 const inMemoryKeys = new Map()
+
+export function mutationErrorMessage(error, fallback) {
+  const message = requestErrorMessage(error, fallback)
+  return isUnconfirmed(error) ? `${message} Retry this submission to confirm whether it was saved.` : message
+}
 
 // Keep only the hash of the operation and its key after an interrupted response.
 // Clear the key after confirmation so a later deliberate submission is a new operation.

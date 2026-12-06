@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.politikapp.backend.common.AdminMutationReceipts;
 import com.politikapp.backend.common.GlobalExceptionHandler;
 import com.politikapp.backend.news.controller.AdminNewsController;
 import com.politikapp.backend.news.service.AdminNewsService;
@@ -25,7 +26,7 @@ class AdminNewsPaginationTests {
     void setUp() {
         service = mock(AdminNewsService.class);
         mvc = MockMvcBuilders.standaloneSetup(new AdminNewsController(service,
-                mock(NewsRetrievalJob.class), mock(GovernmentNewsRetrievalService.class)))
+                mock(NewsRetrievalJob.class), mock(GovernmentNewsRetrievalService.class), mock(AdminMutationReceipts.class)))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
