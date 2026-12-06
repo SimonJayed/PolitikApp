@@ -196,7 +196,7 @@ export default function OpenCongress({ token, politicians = [] }) {
     setPendingSelection(options.selection)
   }
 
-  return <section className="congressPage">
+  return <section className="adminPageFrame congressPage">
     <header className="cgHero">
       <div className="cgHeroText">
         <h1>Congress data</h1>

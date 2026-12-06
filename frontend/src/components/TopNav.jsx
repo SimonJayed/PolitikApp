@@ -7,6 +7,7 @@ import {
   LayoutDashboardIcon,
   LogOutIcon,
   MenuIcon,
+  ScaleIcon,
   ScrollTextIcon,
   SettingsIcon,
   UserCircleIcon,
@@ -15,6 +16,11 @@ import {
 } from './icons/Lucide'
 import politikappLogo from '../assets/politikapp.png'
 import './TopNav.css'
+
+const adminWorkspaceItems = [
+  { key: 'openCongress', label: 'Open Congress', icon: FileTextIcon },
+  { key: 'moderation', label: 'Moderation', icon: ScaleIcon },
+]
 
 function CenterNavItem({ active, icon: Icon, label, onClick }) {
   return (
@@ -208,7 +214,7 @@ function TopNav({
                     onClick={() => setUserMenuOpen((v) => !v)}
                     className="ty-nav inline-flex h-11 items-center gap-2.5 rounded-xl bg-[rgba(18,42,88,0.72)] px-3 text-white/90 ring-1 ring-white/10 transition hover:bg-[rgba(42,68,120,0.95)] hover:text-white lg:h-12 lg:gap-2 lg:px-3"
                     aria-expanded={userMenuOpen}
-                    aria-haspopup="menu"
+                    aria-controls="topnav-user-actions"
                     aria-label="User menu"
                   >
                     <UserCircleIcon size={20} />
@@ -219,7 +225,7 @@ function TopNav({
                   </button>
 
                   {userMenuOpen && (
-                    <div className="absolute right-0 mt-3 w-60 overflow-hidden rounded-2xl border border-white/10 bg-[color:var(--ph-blue)]/95 shadow-[0_20px_50px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+                    <div id="topnav-user-actions" className="topNavUserActions absolute right-0 mt-3 w-60 overflow-hidden rounded-2xl border border-white/10 bg-[color:var(--ph-blue)]/95 shadow-[0_20px_50px_rgba(0,0,0,0.35)] backdrop-blur-xl">
                       <div className="px-4 py-3">
                         <div className="ty-meta text-white/60">Signed in as</div>
                         <div className="ty-nav truncate font-semibold text-white">{displayName}</div>
@@ -244,6 +250,10 @@ function TopNav({
                           <SettingsIcon size={20} />
                           <span>Settings</span>
                         </button>
+                        {currentRole === 'ADMIN' && adminWorkspaceItems.map(item => (
+                          <MobileMenuItem key={item.key} active={activeView === item.key}
+                            icon={item.icon} label={item.label} onClick={() => navigate(item.key)} />
+                        ))}
                         <button
                           type="button"
                           onClick={onLogout}
@@ -294,7 +304,7 @@ function TopNav({
             >
               {/* Primary Navigation Items */}
               <div className="flex flex-col gap-1.5">
-                {navItems.map((item) => (
+                {(currentRole === 'ADMIN' ? [...navItems, ...adminWorkspaceItems] : navItems).map((item) => (
                   <MobileMenuItem
                     key={`m-${item.key}`}
                     active={item.key === 'compare' ? isCompareActive : (activeView === item.key || (activeView === 'profile' && item.key === 'politicians'))}

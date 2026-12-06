@@ -48,7 +48,7 @@ export default function ModerationPanel({ token, user }) {
   }
 
   return (
-    <div className="moderation-container">
+    <div className={isAdmin ? 'adminPageFrame adminModeration' : 'moderation-container'}>
       {!isAdmin && (
         <div
           style={{
@@ -96,13 +96,12 @@ export default function ModerationPanel({ token, user }) {
 
       {/* Main Panel Content */}
       {isAdmin ? (
-        <>
-          <details onToggle={event => setCitationReviewsOpen(event.currentTarget.open)}>
+        <AdminAdjudicationTable token={effectiveToken}>
+          <details className="citationReviewDisclosure" onToggle={event => setCitationReviewsOpen(event.currentTarget.open)}>
             <summary>Review source citations</summary>
             {citationReviewsOpen && <CitationReviewPanel token={effectiveToken} />}
           </details>
-          <AdminAdjudicationTable token={effectiveToken} user={user} onAdjudicationComplete={() => {}} />
-        </>
+        </AdminAdjudicationTable>
       ) : (
         /* Citizen-Facing View */
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>

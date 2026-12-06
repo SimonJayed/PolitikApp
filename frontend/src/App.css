@@ -248,6 +248,16 @@
   animation: fadeUp var(--duration-base) var(--ease-out) both;
 }
 
+.newsPageFrame,
+.adminPageFrame {
+  box-sizing: border-box;
+  width: min(1440px, 100%);
+  margin-inline: auto;
+  padding: 20px clamp(16px, 3vw, 44px) 88px;
+}
+
+.adminPageFrame { min-inline-size: 0; }
+
 .dashboardWorkspace,
 .directoryWorkspace,
 .compareWorkspace {
@@ -3362,18 +3372,32 @@ button:disabled {
   background: linear-gradient(135deg, var(--ph-blue), var(--ph-blue-mid));
   color: var(--ph-white);
 }
-.sharedModal .sharedModalHeader h2 { margin: 0; color: inherit; font: 800 1.1rem/1.25 var(--display); }
+.sharedModal .sharedModalHeader h2 {
+  min-inline-size: 0;
+  margin: 0;
+  color: inherit;
+  font: 800 1.1rem/1.25 var(--display);
+  overflow-wrap: anywhere;
+}
 .sharedModalHeader button {
   flex: none; padding: 8px 16px; min-height: 36px; border: 1px solid rgb(255 255 255 / 40%);
   border-radius: var(--radius-full); background: transparent; color: inherit; font: 700 12px/1 var(--display);
 }
 .sharedModalHeader button:hover { background: rgb(255 255 255 / 16%); }
+.sharedModalHeader button:focus-visible { outline: 2px solid var(--ph-white); outline-offset: 2px; }
+.sharedModalBody :is(button, a, input, select, textarea, summary, [tabindex="0"], [tabindex="-1"]):focus-visible {
+  outline: 2px solid var(--ph-blue-light);
+  outline-offset: 2px;
+}
 .sharedModalBody {
   min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding: clamp(16px, 2.4vw, 28px); background: var(--bg-inset);
 }
 .sharedModalBody > .comparisonModalBody { overflow: visible; padding: 0; }
+@media (max-width: 560px) {
+  .sharedModalHeader button { min-block-size: 44px; }
+}
 .comparisonModal.sharedModal.authPromptDialog { max-width: 500px; }
 .authPromptDialog ul { display: grid; gap: 8px; padding: 12px; margin-block: 16px; border: 1px solid var(--line-soft); border-radius: var(--radius-md); }
 .authPromptDialog li { display: flex; align-items: center; gap: 8px; }

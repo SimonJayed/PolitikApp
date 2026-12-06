@@ -36,11 +36,11 @@
 }
 
 .congressPage {
+  --cg-muted: var(--text-muted);
+  --cg-green: var(--success);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
-  width: min(1440px, 100%);
-  margin: 0 auto;
-  padding: 20px clamp(16px, 3vw, 44px) 88px;
   color: var(--cg-text);
 }
 

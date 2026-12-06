@@ -264,7 +264,7 @@ export default function AdminNews({ token, user, politicians = [] }) {
 
   if (!isAdmin) {
     return (
-      <section className="adminNewsShell">
+      <section className="adminPageFrame adminNewsShell">
         <div className="adminNewsNotice error">Admin access is required for news verification.</div>
       </section>
     )
@@ -277,7 +277,7 @@ export default function AdminNews({ token, user, politicians = [] }) {
   ]
 
   return (
-    <section className="adminNewsShell" aria-busy={busy || retrieving}>
+    <section className="adminPageFrame adminNewsShell" aria-busy={busy || retrieving}>
       <header className="adminHero">
         <div className="adminHeroText">
           <span className="adminHeroKicker">Administrator dashboard</span>
@@ -344,7 +344,7 @@ export default function AdminNews({ token, user, politicians = [] }) {
       {state.status === 'error' && state.message && <div className={`adminNewsNotice ${state.status}`}>{state.message}</div>}
       {actionState.message && <div role={actionState.status === 'error' ? 'alert' : 'status'} className={`adminNewsNotice ${actionState.status}`}>{actionState.message}</div>}
 
-      <section className="adminArticleTableWrap" aria-label="Administrative article queue">
+      <section className="adminArticleTableWrap" aria-label="Administrative article queue" tabIndex={items.length ? 0 : undefined}>
         {state.status === 'loading' && <PageSkeleton variant="admin" />}
         {items.length === 0 && state.status !== 'loading' && (
           <div className="adminEmpty">
@@ -375,12 +375,12 @@ export default function AdminNews({ token, user, politicians = [] }) {
             <table className="adminArticleTable">
               <thead>
                 <tr>
-                  <th>Headline</th>
-                  <th>Source</th>
-                  <th>Date</th>
-                  <th>Status</th>
-                  <th>Review</th>
-                  <th>Batch select</th>
+                  <th scope="col">Headline</th>
+                  <th scope="col">Source</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Review</th>
+                  <th scope="col">Batch select</th>
                 </tr>
               </thead>
               <tbody>

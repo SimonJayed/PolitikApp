@@ -189,3 +189,12 @@
   .topNavShell[data-admin] .topNavHamburgerBtn { display: inline-flex !important; }
   .topNavShell[data-admin] .mobileNavDropdown { display: block !important; }
 }
+.topNavShell[data-admin] .topNavUserActions {
+  max-block-size: calc(100dvh - 6rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.topNavShell[data-admin] button:focus-visible {
+  outline: 2px solid var(--ph-white);
+  outline-offset: -2px;
+}

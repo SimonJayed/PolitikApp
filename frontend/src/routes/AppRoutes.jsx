@@ -1,9 +1,6 @@
+import { lazy, Suspense } from 'react'
 import { profilePath } from '../config/appRoutes'
-import ModerationPanel from '../components/ModerationPanel'
 import RestrictedModerationAccess from '../components/moderation/RestrictedModerationAccess'
-import OpenCongress from '../pages/OpenCongress/OpenCongress'
-import AdminNews from '../pages/AdminNews/AdminNews'
-import AdminActivityLogs from '../pages/AdminNews/AdminActivityLogs'
 import Account from '../pages/Account/Account'
 import Authentication from '../pages/Authentication/Authentication'
 import ComparisonPanel from '../pages/Compare/Compare'
@@ -13,6 +10,18 @@ import PoliticiansLoaderPanel from '../pages/Politicians/Politicians'
 import PoliticianProfilePage from '../pages/Profile/Profile'
 import ProfileMatrix from '../pages/ProfileMatrix/ProfileMatrix'
 import SubmitContribution from '../pages/SubmitContribution/SubmitContribution'
+import { AdminPageSkeleton } from '../pages/pageHelpers'
+
+const AdminNews = lazy(() => import('../pages/AdminNews/AdminNews'))
+const AdminActivityLogs = lazy(() => import('../pages/AdminNews/AdminActivityLogs'))
+const OpenCongress = lazy(() => import('../pages/OpenCongress/OpenCongress'))
+const ModerationPanel = lazy(() => import('../components/ModerationPanel'))
+
+function AdminRoute({ children, fallback }) {
+  return <Suspense fallback={fallback ?? <section className="adminPageFrame"><p role="status">Loading admin workspace…</p></section>}>
+    {children}
+  </Suspense>
+}
 
 function AuthRequiredSubmit({ onSignIn }) {
   return (
@@ -78,7 +87,8 @@ export default function AppRoutes({
   token,
   triggerAuthPrompt,
 }) {
-  if (activeView === 'openCongress') return currentRole === 'ADMIN' ? <OpenCongress token={token} politicians={politiciansState.data} /> : null
+  if (activeView === 'openCongress') return currentRole === 'ADMIN'
+    ? <AdminRoute><OpenCongress token={token} politicians={politiciansState.data} /></AdminRoute> : null
   if (activeView === 'landing') {
     return (
       <Landing
@@ -202,13 +212,13 @@ export default function AppRoutes({
 
   if (activeView === 'adminNews') {
     return currentRole === 'ADMIN'
-      ? <AdminNews token={token} user={activeUser} politicians={politiciansState.data} />
+      ? <AdminRoute fallback={<AdminPageSkeleton label="Loading News Review" />}><AdminNews token={token} user={activeUser} politicians={politiciansState.data} /></AdminRoute>
       : <Dashboard onNavigate={navigateTo} onOpenProfile={openPoliticianProfile} politicians={politiciansState.data} user={activeUser} />
   }
 
   if (activeView === 'adminActivityLogs') {
     return isAuthenticated && currentRole === 'ADMIN' && token
-      ? <AdminActivityLogs token={token} />
+      ? <AdminRoute fallback={<AdminPageSkeleton label="Loading Activity Logs" />}><AdminActivityLogs token={token} /></AdminRoute>
       : null
   }
 
@@ -220,7 +230,7 @@ export default function AppRoutes({
   if (activeView === 'moderation') {
     return currentRole !== 'ADMIN'
       ? <RestrictedModerationAccess />
-      : <ModerationPanel token={token} user={activeUser} />
+      : <AdminRoute><ModerationPanel token={token} user={activeUser} /></AdminRoute>
   }
 
   return <section className="workspace"><h1>Page not found</h1>

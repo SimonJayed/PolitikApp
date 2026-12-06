@@ -79,7 +79,7 @@ function LogDetails({ id, token, close }) {
           <div><dt>Timestamp</dt><dd><Timestamp value={data.activity.timestamp} /></dd></div>
         </dl>
         {fields.length > 0 ? (
-          <div className="activityLogChanges">
+          <div className="activityLogChanges" role="region" aria-label="Changed fields table" tabIndex={0}>
             <table aria-label="Changed fields">
               <thead><tr><th scope="col">Field</th><th scope="col">Previous value</th><th scope="col">Updated value</th></tr></thead>
               <tbody>{fields.map(field => (
@@ -140,7 +140,7 @@ export default function AdminActivityLogs({ token }) {
   }
 
   return (
-    <section className="adminNewsShell" aria-labelledby="activityLogsTitle">
+    <section className="adminPageFrame adminNewsShell" aria-labelledby="activityLogsTitle">
       <header className="adminHero">
         <div className="adminHeroText">
           <span className="adminHeroKicker">Administrator dashboard</span>

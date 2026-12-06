@@ -43,10 +43,14 @@ export function InlineSkeleton() {
   return <span className="inlineSkeleton" aria-hidden="true" />
 }
 
-export function PageSkeleton({ variant = 'default' }) {
+export function AdminPageSkeleton({ label }) {
+  return <div className="adminPageFrame"><PageSkeleton variant="admin" label={label} /></div>
+}
+
+export function PageSkeleton({ variant = 'default', label = 'Loading page' }) {
   const cardCount = variant === 'compare' ? 6 : variant === 'admin' ? 5 : 4
   return (
-    <section className={`pageSkeleton pageSkeleton-${variant}`} aria-label="Loading page" aria-busy="true">
+    <section className={`pageSkeleton pageSkeleton-${variant}`} aria-label={label} aria-busy="true">
       <div className="pageSkeletonHero">
         <span className="pageSkeletonLine pageSkeletonTitle" />
         <span className="pageSkeletonLine pageSkeletonSubtitle" />

@@ -60,28 +60,19 @@ export default function EditSubmissionForm({
   const actions = [...new Set([...allowedActions, ...(editing && formData.actionIdentifier ? [formData.actionIdentifier] : [])])]
 
   return (
-    <section className="workspace submission-panel-wrapper">
+    <section className={editing ? 'submission-panel-wrapper' : 'adminPageFrame submissionPage'}>
+      {!editing && <h1 className="ty-section-title">Publish accountability record</h1>}
       <form className="editorPanel" onSubmit={onSubmit}>
         <fieldset className="submissionFormFields" disabled={busy || retryingSubmission}>
-        <div style={{
-          background: 'var(--accent-soft, #f0f9ff)',
-          border: '1px solid var(--info-border, #bae6fd)',
-          borderRadius: '8px',
-          padding: '12px 16px',
-          marginBottom: '16px',
-          fontSize: '13px',
-          color: '#0369a1',
-          lineHeight: '1.5'
-        }}>
-          <strong><LandmarkIcon size={16} /> Admin record:</strong> Verify the primary source before publishing a government activity, legislative record, budget allocation, or audit finding.
+        <div className="submissionGuidance">
+          <LandmarkIcon size={16} aria-hidden="true" />
+          <p>Verify the primary source before publishing a government activity, legislative record, budget allocation, or audit finding.</p>
         </div>
         {selectedPolitician && (
-          <p className="statusLine success" style={{ marginBottom: '14px' }}>
-            Managing record for: <strong style={{ marginLeft: '6px' }}>{selectedPolitician.fullName}</strong>
-            <small style={{ marginLeft: '8px', color: 'var(--text-muted)', fontWeight: 400 }}>
-              ({formatPosition(selectedPolitician.position) || 'UNSPECIFIED'})
-            </small>
-          </p>
+          <div className="submissionPolitician">
+            <strong>{selectedPolitician.fullName}</strong>
+            <span>{formatPosition(selectedPolitician.position) || 'Office unspecified'}</span>
+          </div>
         )}
         {!editing && <label>
           Select Politician Profile

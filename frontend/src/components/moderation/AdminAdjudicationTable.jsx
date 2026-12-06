@@ -7,7 +7,7 @@ import { PageSkeleton } from '../../pages/pageHelpers'
 import { API_BASE_URL, isUnconfirmed, requestApi, requestErrorMessage } from '../../api/client'
 import { mutationErrorMessage, requestAdminMutation } from '../../api/adminMutation'
 
-export default function AdminAdjudicationTable({ token, user, onAdjudicationComplete }) {
+export default function AdminAdjudicationTable({ token, onAdjudicationComplete, children }) {
   const [queue, setQueue] = useState([])
   const [politicians, setPoliticians] = useState([])
   const [loading, setLoading] = useState(true)
@@ -206,158 +206,45 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
   }
 
   return (
-    <div className="admin-adjudication-console" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* Console Header */}
-      <div className="adjudication-console-header"
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '12px',
-          background: '#ffffff',
-          padding: '20px 24px',
-          borderRadius: '12px',
-          border: '1px solid #e2e8f0',
-          boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
-        }}
-      >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <ScaleIcon size={20} />
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '700', color: '#0f172a' }}>
-              Admin-Curator Adjudication Console
-            </h2>
-            <span
-              style={{
-                background: '#e0f2fe',
-                color: '#0369a1',
-                padding: '2px 8px',
-                borderRadius: '9999px',
-                fontSize: '11px',
-                fontWeight: '600',
-              }}
-            >
-              Centralized Pipeline
-            </span>
-          </div>
-          <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>
-            Evidence-based adjudication replacing crowd jury consensus. Primary sources are verified before updating WGI scores.
-          </p>
+    <div className="admin-adjudication-console">
+      <header className="adjudication-console-header">
+        <div className="adjudication-console-intro">
+          <h1 className="ty-section-title"><ScaleIcon size={20} aria-hidden="true" /> Adjudication console</h1>
+          <p>Resolve public challenges and content requests with verified primary sources.</p>
         </div>
-
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button
-            onClick={() => { setCurateSuccess(false); setIsCurateModalOpen(true); if (!politicians.length) void fetchPoliticians() }}
-            style={{
-              padding: '9px 16px',
-              borderRadius: '8px',
-              border: 'none',
-              background: '#0284c7',
-              color: '#ffffff',
-              fontSize: '13px',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
-            }}
-          >
-            <span>+</span> Direct Add Verified Metric
-          </button>
-          <ActionButton busy={loading} busyLabel="Refreshing"
-            onClick={fetchQueue}
-            disabled={loading}
-            style={{
-              padding: '9px 14px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              background: '#ffffff',
-              color: '#475569',
-              fontSize: '13px',
-              fontWeight: '500',
-              cursor: 'pointer',
-            }}
-          >
-            <><RefreshCwIcon size={14} /> Refresh Queue</>
+        <div className="adjudication-console-actions">
+          <button type="button" onClick={() => {
+            setCurateSuccess(false)
+            setIsCurateModalOpen(true)
+            if (!politicians.length) void fetchPoliticians()
+          }}>Add verified metric</button>
+          <ActionButton type="button" busy={loading} busyLabel="Refreshing queue…" onClick={fetchQueue}>
+            <RefreshCwIcon size={16} aria-hidden="true" /> Refresh queue
           </ActionButton>
         </div>
-      </div>
+      </header>
 
-      {/* Filter Tabs & Search Bar */}
-      <div className="adjudication-console-filters"
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '12px',
-        }}
-      >
-        <div className="adjudication-console-tabs" style={{ display: 'flex', gap: '6px', background: '#f1f5f9', padding: '4px', borderRadius: '8px' }}>
+      {children}
+
+      <div className="adjudication-console-filters">
+        <div className="adjudication-console-tabs" role="group" aria-label="Filter review queue">
           {[
-            { key: 'ALL', label: 'All Items', count: counts.all },
-            { key: 'CHALLENGES', label: 'Public Challenges', count: counts.challenges },
-            { key: 'REQUESTS', label: 'Content Requests', count: counts.requests },
-            { key: 'UNDER_REVIEW', label: 'Under Review', count: counts.underReview },
-            { key: 'RESOLVED', label: 'Resolved Rulings', count: counts.resolved },
-          ].map((tab) => {
-            const isActive = activeTab === tab.key
-            return (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                style={{
-                  padding: '6px 14px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: isActive ? '#ffffff' : 'transparent',
-                  color: isActive ? '#0f172a' : '#64748b',
-                  fontWeight: isActive ? '700' : '500',
-                  fontSize: '12px',
-                  cursor: 'pointer',
-                  boxShadow: isActive ? '0 1px 2px 0 rgba(0, 0, 0, 0.05)' : 'none',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  transition: 'all 150ms ease',
-                }}
-              >
-                {tab.label}
-                <span
-                  style={{
-                    background: isActive ? '#f1f5f9' : '#e2e8f0',
-                    color: isActive ? '#0f172a' : '#64748b',
-                    padding: '1px 6px',
-                    borderRadius: '9999px',
-                    fontSize: '10px',
-                  }}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            )
-          })}
+            { key: 'ALL', label: 'All items', count: counts.all },
+            { key: 'CHALLENGES', label: 'Public challenges', count: counts.challenges },
+            { key: 'REQUESTS', label: 'Content requests', count: counts.requests },
+            { key: 'UNDER_REVIEW', label: 'Under review', count: counts.underReview },
+            { key: 'RESOLVED', label: 'Resolved rulings', count: counts.resolved },
+          ].map(tab => (
+            <button key={tab.key} type="button" aria-pressed={activeTab === tab.key} onClick={() => setActiveTab(tab.key)}>
+              {tab.label} <span className="adjudication-console-count">{tab.count}</span>
+            </button>
+          ))}
         </div>
-
-        <div className="adjudication-console-search" style={{ minWidth: '240px' }}>
-          <input
-            type="text"
-            placeholder="Search by politician or keyword..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '8px 12px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              fontSize: '13px',
-              boxSizing: 'border-box',
-              outline: 'none',
-            }}
-          />
-        </div>
+        <label className="adjudication-console-search">
+          <span className="sr-only">Search the review queue</span>
+          <input type="search" placeholder="Politician or keyword" value={searchQuery}
+            onChange={event => setSearchQuery(event.target.value)} />
+        </label>
       </div>
 
       {/* Queue Items Deck */}
@@ -367,10 +254,10 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
         <div
           style={{
             padding: '20px',
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
+            background: 'var(--danger-soft)',
+            border: '1px solid var(--danger-border)',
             borderRadius: '10px',
-            color: '#b91c1c',
+            color: 'var(--danger)',
           }}
         >
           {error}
@@ -380,14 +267,14 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
           style={{
             padding: '48px 24px',
             textAlign: 'center',
-            background: '#ffffff',
+            background: 'var(--bg-surface)',
             borderRadius: '12px',
-            border: '1px dashed #cbd5e1',
-            color: '#64748b',
+            border: '1px dashed var(--line-strong)',
+            color: 'var(--text-muted)',
           }}
         >
           <FolderIcon size={32} style={{ marginBottom: '8px' }} />
-          <h4 style={{ margin: '0 0 4px 0', fontSize: '15px', color: '#1e293b' }}>
+          <h4 style={{ margin: '0 0 4px 0', fontSize: '15px', color: 'var(--text-primary)' }}>
             No queue records matching this view
           </h4>
           <p style={{ margin: 0, fontSize: '13px' }}>
@@ -401,11 +288,11 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
             const isResolved = ['RESOLVED_UPHELD', 'RESOLVED_DISMISSED'].includes(item.queueStatus)
 
             const statusColors = {
-              SUBMITTED_REQUEST: { bg: '#e0f2fe', text: '#0284c7', label: 'SUBMITTED REQUEST' },
-              CHALLENGE_OPEN: { bg: '#fee2e2', text: '#dc2626', label: 'CHALLENGE OPEN' },
-              UNDER_REVIEW: { bg: '#fef3c7', text: '#d97706', label: 'UNDER REVIEW' },
-              RESOLVED_UPHELD: { bg: '#dcfce7', text: '#15803d', label: 'RESOLVED UPHELD' },
-              RESOLVED_DISMISSED: { bg: '#f1f5f9', text: '#64748b', label: 'RESOLVED DISMISSED' },
+              SUBMITTED_REQUEST: { bg: 'var(--info-soft)', text: 'var(--info)', label: 'SUBMITTED REQUEST' },
+              CHALLENGE_OPEN: { bg: 'var(--danger-soft)', text: 'var(--danger)', label: 'CHALLENGE OPEN' },
+              UNDER_REVIEW: { bg: 'var(--warning-soft)', text: 'var(--warning)', label: 'UNDER REVIEW' },
+              RESOLVED_UPHELD: { bg: 'var(--success-soft)', text: 'var(--success)', label: 'RESOLVED UPHELD' },
+              RESOLVED_DISMISSED: { bg: 'var(--bg-inset)', text: 'var(--text-muted)', label: 'RESOLVED DISMISSED' },
             }
             const statusConfig = statusColors[item.queueStatus] || statusColors.SUBMITTED_REQUEST
 
@@ -413,9 +300,9 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
               <div
                 key={item.queueId}
                 style={{
-                  background: '#ffffff',
+                  background: 'var(--bg-surface)',
                   borderRadius: '12px',
-                  border: isChallenge ? '1px solid #fecaca' : '1px solid #e2e8f0',
+                  border: isChallenge ? '1px solid var(--danger-border)' : '1px solid var(--line-soft)',
                   boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.04)',
                   overflow: 'hidden',
                   transition: 'all 200ms ease',
@@ -424,8 +311,8 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                 <div
                   style={{
                     padding: '16px 20px',
-                    borderBottom: '1px solid #f1f5f9',
-                    background: isChallenge ? '#fff5f5' : '#fafafa',
+                    borderBottom: '1px solid var(--bg-inset)',
+                    background: isChallenge ? 'var(--danger-soft)' : 'var(--bg-inset)',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
@@ -436,8 +323,8 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <span
                       style={{
-                        background: isChallenge ? '#ef4444' : '#0284c7',
-                        color: '#ffffff',
+                        background: isChallenge ? 'var(--danger)' : 'var(--info)',
+                        color: 'var(--bg-surface)',
                         padding: '2px 8px',
                         borderRadius: '4px',
                         fontSize: '11px',
@@ -447,14 +334,14 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                     >
                       {isChallenge ? <><AlertTriangleIcon size={13} /> PUBLIC CHALLENGE</> : <><FileTextIcon size={13} /> CONTENT REQUEST</>}
                     </span>
-                    <strong style={{ fontSize: '15px', color: '#0f172a' }}>
+                    <strong style={{ fontSize: '15px', color: 'var(--text-primary)' }}>
                       {item.politicianName}
                     </strong>
                     <span
                       style={{
                         fontSize: '12px',
-                        color: '#64748b',
-                        background: '#e2e8f0',
+                        color: 'var(--text-muted)',
+                        background: 'var(--line-soft)',
                         padding: '1px 6px',
                         borderRadius: '4px',
                         fontFamily: 'monospace',
@@ -477,7 +364,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                     >
                       {statusConfig.label}
                     </span>
-                    <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                       {new Date(item.createdAt).toLocaleDateString()}
                     </span>
                   </div>
@@ -486,10 +373,10 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                 <div style={{ padding: '20px' }}>
                   {/* Summary / Metric */}
                   <div style={{ marginBottom: '14px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>
+                    <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
                       Metric / Item Description
                     </span>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '14px', color: '#1e293b', fontWeight: '500' }}>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '14px', color: 'var(--text-primary)', fontWeight: '500' }}>
                       {item.summary || 'Item under adjudication'}
                     </p>
                   </div>
@@ -498,17 +385,17 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                   {isChallenge && item.challengeReason && (
                     <div
                       style={{
-                        background: '#fef2f2',
-                        border: '1px solid #fee2e2',
+                        background: 'var(--danger-soft)',
+                        border: '1px solid var(--danger-soft)',
                         borderRadius: '8px',
                         padding: '12px 16px',
                         marginBottom: '14px',
                       }}
                     >
-                      <span style={{ fontSize: '11px', fontWeight: '700', color: '#b91c1c', textTransform: 'uppercase' }}>
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--danger)', textTransform: 'uppercase' }}>
                         Citizen Ground for Challenge:
                       </span>
-                      <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#991b1b', lineHeight: '1.4' }}>
+                      <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--danger)', lineHeight: '1.4' }}>
                         {item.challengeReason}
                       </p>
                     </div>
@@ -521,21 +408,21 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                       flexWrap: 'wrap',
                       gap: '16px',
                       padding: '12px',
-                      background: '#f8fafc',
+                      background: 'var(--bg-inset)',
                       borderRadius: '8px',
-                      border: '1px solid #e2e8f0',
+                      border: '1px solid var(--line-soft)',
                       fontSize: '12px',
                       marginBottom: '14px',
                     }}
                   >
                     {item.primarySourceUrl && (
                       <div>
-                        <span style={{ color: '#64748b', fontWeight: '600' }}>Primary Source: </span>
+                        <span style={{ color: 'var(--text-muted)', fontWeight: '600' }}>Primary Source: </span>
                         <a
                           href={item.primarySourceUrl}
                           target="_blank"
                           rel="noreferrer"
-                          style={{ color: '#0284c7', textDecoration: 'none', fontWeight: '500' }}
+                          style={{ color: 'var(--info)', textDecoration: 'none', fontWeight: '500' }}
                         >
                           {item.primarySourceUrl} ↗
                         </a>
@@ -543,12 +430,12 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                     )}
                     {item.evidenceUrl && (
                       <div>
-                        <span style={{ color: '#b91c1c', fontWeight: '600' }}>Dispute Evidence: </span>
+                        <span style={{ color: 'var(--danger)', fontWeight: '600' }}>Dispute Evidence: </span>
                         <a
                           href={item.evidenceUrl}
                           target="_blank"
                           rel="noreferrer"
-                          style={{ color: '#dc2626', textDecoration: 'none', fontWeight: '500' }}
+                          style={{ color: 'var(--danger)', textDecoration: 'none', fontWeight: '500' }}
                         >
                           {item.evidenceUrl} ↗
                         </a>
@@ -560,13 +447,13 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                   {item.adminResolutionNotes && (
                     <div
                       style={{
-                        background: isResolved ? '#f0fdf4' : '#fffbeb',
-                        border: isResolved ? '1px solid #bbf7d0' : '1px solid #fef3c7',
+                        background: isResolved ? 'var(--success-soft)' : 'var(--warning-soft)',
+                        border: isResolved ? '1px solid var(--success-border)' : '1px solid var(--warning-soft)',
                         padding: '10px 14px',
                         borderRadius: '8px',
                         fontSize: '12px',
                         marginBottom: '14px',
-                        color: isResolved ? '#166534' : '#92400e',
+                        color: isResolved ? 'var(--success)' : 'var(--text-primary)',
                       }}
                     >
                       <strong>Curator Ruling Notes:</strong> {item.adminResolutionNotes}
@@ -587,7 +474,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                         gap: '10px',
                         marginTop: '10px',
                         paddingTop: '14px',
-                        borderTop: '1px solid #f1f5f9',
+                        borderTop: '1px solid var(--bg-inset)',
                       }}
                     >
                       {item.queueStatus !== 'UNDER_REVIEW' && (
@@ -600,9 +487,9 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                           style={{
                             padding: '7px 14px',
                             borderRadius: '6px',
-                            border: '1px solid #f59e0b',
-                            background: '#fffbeb',
-                            color: '#b45309',
+                            border: '1px solid var(--warning)',
+                            background: 'var(--warning-soft)',
+                            color: 'var(--text-secondary)',
                             fontSize: '12px',
                             fontWeight: '600',
                             cursor: 'pointer',
@@ -626,8 +513,8 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                           padding: '7px 16px',
                           borderRadius: '6px',
                           border: 'none',
-                          background: '#16a34a',
-                          color: '#ffffff',
+                          background: 'var(--success)',
+                          color: 'var(--bg-surface)',
                           fontSize: '12px',
                           fontWeight: '600',
                           cursor: 'pointer',
@@ -649,9 +536,9 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                         style={{
                           padding: '7px 14px',
                           borderRadius: '6px',
-                          border: '1px solid #cbd5e1',
-                          background: '#ffffff',
-                          color: '#64748b',
+                          border: '1px solid var(--line-strong)',
+                          background: 'var(--bg-surface)',
+                          color: 'var(--text-muted)',
                           fontSize: '12px',
                           fontWeight: '600',
                           cursor: 'pointer',
@@ -670,14 +557,14 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
 
       {/* Adjudication Ruling Dialog Modal */}
       {adjudicationTarget && (
-        <BaseModal isOpen title="Confirm administrative ruling" modalClassName="appealModalCompact"
+        <BaseModal isOpen title="Confirm administrative ruling" modalClassName="appealModalCompact adjudicationDialog"
           isDismissDisabled={isSubmittingAdjudication} onClose={() => setAdjudicationTarget(null)}>
-            <p style={{ margin: '0 0 16px 0', fontSize: '13px', color: '#64748b' }}>
+            <p style={{ margin: '0 0 16px 0', fontSize: '13px', color: 'var(--text-muted)' }}>
               Transitioning <strong>{adjudicationTarget.politicianName}</strong> item to{' '}
               <span
                 style={{
                   fontWeight: '700',
-                  color: targetStatus === 'RESOLVED_UPHELD' ? '#16a34a' : targetStatus === 'UNDER_REVIEW' ? '#d97706' : '#dc2626',
+                  color: targetStatus === 'RESOLVED_UPHELD' ? 'var(--success)' : targetStatus === 'UNDER_REVIEW' ? 'var(--warning)' : 'var(--danger)',
                 }}
               >
                 {targetStatus}
@@ -686,17 +573,17 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
 
             <form onSubmit={handleAdjudicationSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
+                <label htmlFor="adjudication-ruling-status" style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '6px' }}>
                   Target Ruling Status
                 </label>
-                <select
+                <select id="adjudication-ruling-status"
                   value={targetStatus}
                   onChange={(e) => setTargetStatus(e.target.value)}
                   style={{
                     width: '100%',
                     padding: '8px 10px',
                     borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid var(--line-strong)',
                     fontSize: '13px',
                   }}
                 >
@@ -707,10 +594,10 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
-                  Administrative Ruling Explanation / Notes <span style={{ color: '#ef4444' }}>*</span>
+                <label htmlFor="adjudication-ruling-notes" style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                  Administrative Ruling Explanation / Notes <span style={{ color: 'var(--danger)' }}>*</span>
                 </label>
-                <textarea
+                <textarea id="adjudication-ruling-notes"
                   rows={4}
                   required
                   value={resolutionNotes}
@@ -720,7 +607,7 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                     width: '100%',
                     padding: '10px',
                     borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid var(--line-strong)',
                     fontSize: '13px',
                     fontFamily: 'inherit',
                     boxSizing: 'border-box',
@@ -733,10 +620,10 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                 <div
                   style={{
                     padding: '10px 12px',
-                    background: '#fef2f2',
-                    border: '1px solid #fecaca',
+                    background: 'var(--danger-soft)',
+                    border: '1px solid var(--danger-border)',
                     borderRadius: '6px',
-                    color: '#b91c1c',
+                    color: 'var(--danger)',
                     fontSize: '12px',
                   }}
                 >
@@ -752,9 +639,9 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                   style={{
                     padding: '8px 14px',
                     borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    background: '#ffffff',
-                    color: '#64748b',
+                    border: '1px solid var(--line-strong)',
+                    background: 'var(--bg-surface)',
+                    color: 'var(--text-muted)',
                     fontSize: '13px',
                     fontWeight: '500',
                     cursor: 'pointer',
@@ -769,8 +656,8 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                     padding: '8px 16px',
                     borderRadius: '6px',
                     border: 'none',
-                    background: '#0284c7',
-                    color: '#ffffff',
+                    background: 'var(--info)',
+                    color: 'var(--bg-surface)',
                     fontSize: '13px',
                     fontWeight: '600',
                     cursor: isSubmittingAdjudication ? 'not-allowed' : 'pointer',
@@ -785,31 +672,31 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
 
       {/* Direct Add Verified Metric Modal */}
       {isCurateModalOpen && (
-        <BaseModal isOpen title="Direct admin metric curation" modalClassName="appealModalCompact"
+        <BaseModal isOpen title="Direct admin metric curation" modalClassName="appealModalCompact adjudicationDialog"
           isDismissDisabled={isCurating} onClose={() => setIsCurateModalOpen(false)}>
             <p className="ty-body mb-4">Publish verified bills, projects, or COA findings and update the WGI score.</p>
             {curateSuccess ? (
-              <div style={{ padding: '30px', textAlign: 'center', background: '#f0fdf4', borderRadius: '10px' }}>
+              <div style={{ padding: '30px', textAlign: 'center', background: 'var(--success-soft)', borderRadius: '10px' }}>
                 <CircleCheckIcon size={36} style={{ marginBottom: '8px' }} />
-                <h4 style={{ margin: '0 0 4px 0', color: '#166534', fontSize: '16px' }}>
+                <h4 style={{ margin: '0 0 4px 0', color: 'var(--success)', fontSize: '16px' }}>
                   Metric Directly Published!
                 </h4>
-                <p style={{ margin: 0, fontSize: '13px', color: '#15803d' }}>
+                <p style={{ margin: 0, fontSize: '13px', color: 'var(--success)' }}>
                   WGI composite score and timeline ledger updated in real-time.
                 </p>
               </div>
             ) : (
               <form onSubmit={handleCurateSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
-                    Select Politician <span style={{ color: '#ef4444' }}>*</span>
+                  <label htmlFor="adjudication-metric-politician" style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                    Select Politician <span style={{ color: 'var(--danger)' }}>*</span>
                   </label>
-                  <select
+                  <select id="adjudication-metric-politician"
                     required
                     disabled={isCurating || curateRetry}
                     value={curateForm.politicianId}
                     onChange={(e) => setCurateForm({ ...curateForm, politicianId: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--line-strong)', fontSize: '13px' }}
                   >
                     <option value="">— Choose a Politician —</option>
                     {politicians.map((p) => (
@@ -820,16 +707,16 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                   </select>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div className="adjudicationMetricFields">
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                    <label htmlFor="adjudication-metric-category" style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                       Category Tag
                     </label>
-                    <select
+                    <select id="adjudication-metric-category"
                       disabled={isCurating || curateRetry}
                       value={curateForm.categoryTag}
                       onChange={(e) => setCurateForm({ ...curateForm, categoryTag: e.target.value })}
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--line-strong)', fontSize: '13px' }}
                     >
                       <option value="Legislation">Legislation</option>
                       <option value="Infrastructure">Infrastructure</option>
@@ -839,10 +726,10 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                   </div>
 
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
-                      Action Identifier
+                    <label htmlFor="adjudication-metric-action" style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                      Action
                     </label>
-                    <select
+                    <select id="adjudication-metric-action"
                       disabled={isCurating || curateRetry}
                       value={curateForm.actionIdentifier}
                       onChange={(e) => {
@@ -853,21 +740,21 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                         if (val === 'COA_FINDING') defaultKey = 'flaggedAmount'
                         setCurateForm({ ...curateForm, actionIdentifier: val, detailKey: defaultKey, detailVal: '' })
                       }}
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--line-strong)', fontSize: '13px' }}
                     >
-                      <option value="SPONSORED_LEGISLATION">SPONSORED_LEGISLATION (Bills)</option>
-                      <option value="PROJECT_COMPLETION">PROJECT_COMPLETION (Projects)</option>
-                      <option value="BUDGET_ALLOCATION">BUDGET_ALLOCATION (Finance)</option>
-                      <option value="COA_FINDING">COA_FINDING (Audit Discrepancy)</option>
+                      <option value="SPONSORED_LEGISLATION">Sponsored legislation</option>
+                      <option value="PROJECT_COMPLETION">Project completion</option>
+                      <option value="BUDGET_ALLOCATION">Budget allocation</option>
+                      <option value="COA_FINDING">COA finding</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                  <label htmlFor="adjudication-metric-detail" style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                     Detail Value ({curateForm.detailKey})
                   </label>
-                  <input
+                  <input id="adjudication-metric-detail"
                     type="text"
                     required
                     placeholder={
@@ -880,56 +767,56 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                     disabled={isCurating || curateRetry}
                     value={curateForm.detailVal}
                     onChange={(e) => setCurateForm({ ...curateForm, detailVal: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--line-strong)', fontSize: '13px', boxSizing: 'border-box' }}
                   />
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
-                    Mandatory Primary Source Citation URL <span style={{ color: '#ef4444' }}>*</span>
+                  <label htmlFor="adjudication-metric-source" style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                    Mandatory Primary Source Citation URL <span style={{ color: 'var(--danger)' }}>*</span>
                   </label>
-                  <input
+                  <input id="adjudication-metric-source"
                     type="url"
                     required
                     placeholder="https://senate.gov.ph/... or https://coa.gov.ph/..."
                     disabled={isCurating || curateRetry}
                     value={curateForm.primarySourceUrl}
                     onChange={(e) => setCurateForm({ ...curateForm, primarySourceUrl: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--line-strong)', fontSize: '13px', boxSizing: 'border-box' }}
                   />
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
-                    Impact Summary Description <span style={{ color: '#ef4444' }}>*</span>
+                  <label htmlFor="adjudication-metric-summary" style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                    Impact Summary Description <span style={{ color: 'var(--danger)' }}>*</span>
                   </label>
-                  <textarea
+                  <textarea id="adjudication-metric-summary"
                     rows={3}
                     required
                     placeholder="Summary of the legislation, project, or audit finding..."
                     disabled={isCurating || curateRetry}
                     value={curateForm.impactSummary}
                     onChange={(e) => setCurateForm({ ...curateForm, impactSummary: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontFamily: 'inherit', boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--line-strong)', fontSize: '13px', fontFamily: 'inherit', boxSizing: 'border-box' }}
                   />
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+                  <label htmlFor="adjudication-metric-notes" style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                     Curator Verification Notes
                   </label>
-                  <input
+                  <input id="adjudication-metric-notes"
                     type="text"
                     placeholder="e.g. Cross-referenced with Commission on Audit 2024 Executive Summary"
                     disabled={isCurating || curateRetry}
                     value={curateForm.verificationNotes}
                     onChange={(e) => setCurateForm({ ...curateForm, verificationNotes: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--line-strong)', fontSize: '13px', boxSizing: 'border-box' }}
                   />
                 </div>
 
                 {curateError && (
-                  <div role="alert" style={{ padding: '8px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#b91c1c', fontSize: '12px' }}>
+                  <div role="alert" style={{ padding: '8px 12px', background: 'var(--danger-soft)', border: '1px solid var(--danger-border)', borderRadius: '6px', color: 'var(--danger)', fontSize: '12px' }}>
                     {curateError}
                   </div>
                 )}
@@ -939,14 +826,14 @@ export default function AdminAdjudicationTable({ token, user, onAdjudicationComp
                     type="button"
                     disabled={isCurating}
                     onClick={() => setIsCurateModalOpen(false)}
-                    style={{ padding: '8px 14px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#64748b', fontSize: '13px', cursor: 'pointer' }}
+                    style={{ padding: '8px 14px', borderRadius: '6px', border: '1px solid var(--line-strong)', background: 'var(--bg-surface)', color: 'var(--text-muted)', fontSize: '13px', cursor: 'pointer' }}
                   >
                     Cancel
                   </button>
                   <ActionButton busy={isCurating} busyLabel="Publishing metric"
                     type="submit"
                     disabled={isCurating}
-                    style={{ padding: '8px 18px', borderRadius: '6px', border: 'none', background: '#0284c7', color: '#ffffff', fontSize: '13px', fontWeight: '600', cursor: isCurating ? 'not-allowed' : 'pointer' }}
+                    style={{ padding: '8px 18px', borderRadius: '6px', border: 'none', background: 'var(--info)', color: 'var(--bg-surface)', fontSize: '13px', fontWeight: '600', cursor: isCurating ? 'not-allowed' : 'pointer' }}
                   >
                     {curateRetry ? 'Retry publication' : 'Directly Publish Metric'}
                   </ActionButton>
